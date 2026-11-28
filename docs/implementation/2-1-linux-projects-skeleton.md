@@ -1,6 +1,6 @@
 # Story 2.1: Linux projects skeleton and session check
 
-Status: review
+Status: done
 
 ## Story
 
@@ -1076,3 +1076,4 @@ Pre-existing, not part of this implementation: `CLAUDE.md` (two uncommitted conv
 - 2026-11-16: Implemented (status review). W1 row now removes `XDG_SESSION_TYPE` and `WAYLAND_DISPLAY` and both window rows require a viewable window (`Map State: IsViewable`); `CLAUDE.md` updated; guard checks and manual run recorded in the Dev Agent Record.
 - 2026-11-16: QA review (PASS WITH CONCERNS): 6 findings in Review Findings; `LinuxAppProcessTests.CreateStartInfo` removes `DOTNET_ROOT_X64` from the child environment (finding 2). Status stays `review`.
 - 2026-11-18: QA fixes (status in-progress, then review), on the new branch `fix/linux-2-1-qa-findings` because PR #5 was already merged: findings 1, 3, 4, 6 fixed (P5, ES1, ES2, `xwininfo -root` skip); test counts 333 / 39 (7 Integration); AC5, Tasks 1, 3, 9, Decision Record, Traps 2, 5, 6, test and guard tables, Contract Guardrail `Program.cs` text and `CLAUDE.md` corrected; `doc-claims-check` re-run.
+- 2026-11-18: Status done: PR #5 and PR #6 merged into `main` (4cf04a1); all six QA findings closed (five fixed, finding 5 accepted).
