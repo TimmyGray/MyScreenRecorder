@@ -15,10 +15,16 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MyScreenRecorder.Platform.Linux\MyScreenRecorder.Platform.Linux.csproj" />
     <ProjectReference Include="..\..\src\MyScreenRecorder.Linux\MyScreenRecorder.Linux.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\MyScreenRecorder.Platform.Linux.TestHost\MyScreenRecorder.Platform.Linux.TestHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>linux</_Parameter1>
+    </AssemblyAttribute>
     <AssemblyMetadata Include="LinuxAppDirectory" Value="$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', 'src', 'MyScreenRecorder.Linux', 'bin', '$(Configuration)', '$(TargetFramework)', 'linux-x64'))" />
+    <AssemblyMetadata Include="TestHostDirectory" Value="$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', 'MyScreenRecorder.Platform.Linux.TestHost', 'bin', '$(Configuration)', '$(TargetFramework)'))" />
+    <AssemblyMetadata Include="RepositoryRoot" Value="$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))" />
   </ItemGroup>
 
 </Project>

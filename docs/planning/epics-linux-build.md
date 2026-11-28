@@ -133,7 +133,7 @@ Story keys are `<epic>-<story>-<slug>`; each story is one PR.
 - AC3 Given no `setpriv` with `--pdeathsig` (injected probe result), then processes start unwrapped and are killed on `ProcessExit`.
 
 **2-3 ffmpeg on Linux: locator, x11grab, Unix-socket audio** — FR1, NFR3 — needs 2-2
-- `UnixSocketPipeFactory`, Linux `FfmpegLocatorOptions`, capability check (architecture §5.4, §5.5). First probe `-i :0+1920,0` (display without screen number) with the pinned BtbN ffmpeg; if it fails, stop and ask (hand-off from story 1-2). Keep Linux `FfmpegLocatorOptions.ResourceAssembly = null`: the moved embedded-extraction path sets no execute bit.
+- `UnixSocketPipeFactory`, Linux `FfmpegLocatorOptions`, capability check (architecture §5.4, §5.5). First probe `-i :0+1920,0` (display without screen number) with the pinned BtbN ffmpeg; if it fails, stop and ask (hand-off from story 1-2). Keep Linux `FfmpegLocatorOptions.ResourceAssembly = null`: the moved embedded-extraction path sets no execute bit. Hand-off from story 2-2: `LinuxChildProcessLauncher.Start` throws `ArgumentException` for a non-rooted `FileName`, and `FfmpegLocator` returns a relative path for a relative `PATH` entry; skip such entries or make the result absolute (a Core `FfmpegLocator` change: it needs the Windows smoke). Also from story 2-2 (decided 2026-11-20): write the launcher precondition into the `IChildProcessLauncher` docstring (Core) and architecture §4: callers pass a rooted `FileName`, arguments through `ArgumentList` (no `Arguments` string) and `UseShellExecute = false`; `LinuxChildProcessLauncher` throws `ArgumentException` otherwise. And fix the latent `ETXTBSY` race in `tests/MyScreenRecorder.Core.Tests/FakeFfmpeg.cs` (the fake is written by the test process and executed at once; a child forked meanwhile by a parallel test holds the write handle; story 2-2's fakes are copied by a `cp` child for that reason).
 - AC1 Socket path rules: rooted under `XDG_RUNTIME_DIR`; fallback when unset/missing/longer than 107 bytes.
 - AC2 Given a 3 s sine pumped through `AudioEngine` into a real segment, then the MKV has video and audio and audio ≥ video − 0.4 s (Integration).
 - AC3 Given an ffmpeg without x11grab (fake `-devices` output), then the check fails with the §5.5 message.
@@ -148,16 +148,18 @@ Story keys are `<epic>-<story>-<slug>`; each story is one PR.
 
 **3-1 Main window: record end to end** — FR1–FR4, FR6, FR8 — *Linux smoke L1–L10* — needs 1-4, 2-2, 2-3, 2-4
 - Avalonia main window wired to `RecorderController`, `AvaloniaScreenCatalog`, cyclers, meters, buttons, cancel dialog, OPEN, crash handler, capability/session/setpriv messages. No preview, region, or overlays yet.
+- Hand-off from story 2-2: create exactly one `LinuxChildProcessLauncher.Create()` at startup (after `SessionCheck`) and pass it as `PlatformServices.ProcessLauncher`; show `LinuxChildProcessLauncher.SetprivMissingWarning` when `UsesParentDeathSignal` is false; add the csproj `AssemblyAttribute` `SupportedOSPlatform("linux")` (or an `OperatingSystem.IsLinux()` guard) to the Linux app before the first call (CA1416). A wrapped `Start` whose `Process.Start` fails leaves the `StartInfo` rewritten (setpriv and the shim arguments) and its `Win32Exception` names the setpriv path: never reuse that `Process` (accepted in 2-2, 2026-11-20).
 - ACs = Linux smoke L1–L10.
 
 **3-2 Live preview** — FR5, NFR6 — *Linux smoke L11* — needs 3-1
+- Hand-off from story 2-2: the preview ffmpeg is a launcher child whose `Process.Id` is the `/bin/sh` shim's PID; stop it with `Kill(entireProcessTree: true)` (a plain `Kill()` ends only the shell; ffmpeg then gets one `SIGTERM` and exits on its own, after `Exited`). Build a new `Process` for each preview start: after a failed wrapped `Start` the `StartInfo` stays rewritten (accepted in 2-2, 2026-11-20).
 **3-3 Region selector** — FR1 — *Linux smoke L12* — needs 3-1
 **3-4 X11 overlays** — FR7 — *Linux smoke L13* — needs 3-1 (3-3 for the region border)
 
 ### Epic 4: Build and release
 
 **4-1 build.sh and tarball** — D2, D6, NFR5 — needs 3-1
-- Pinned BtbN tag + sha256; `tools/linux/{ffmpeg,ffprobe}`; publish; tarball layout (architecture §5.13); README Linux section with runtime dependencies (glibc ≥ 2.28, libX11/libxcb, libpulse-simple, pactl, setpriv, xdg-open, fontconfig).
+- Pinned BtbN tag + sha256; `tools/linux/{ffmpeg,ffprobe}`; publish; tarball layout (architecture §5.13); README Linux section with runtime dependencies (glibc ≥ 2.28, libX11/libxcb, libpulse-simple, pactl, setpriv, `/bin/sh` (story 2-2 launcher shim), xdg-open, fontconfig). Story 2-2 already pins a BtbN tag for its tests (`autobuild-2026-10-31-12-59`, see that story); reuse it or pin a newer month-end tag.
 - AC1 Given a clean checkout, when `./build.sh` runs, then `dist/MyScreenRecorder-linux-x64.tar.gz` exists and extracting it gives `MyScreenRecorder` and `ffmpeg` with mode 0755.
 - AC2 Given a tampered download (wrong sha256), then `build.sh` fails before publishing.
 - AC3 The extracted binary passes Linux smoke L1, L3.
@@ -175,6 +177,8 @@ Story keys are `<epic>-<story>-<slug>`; each story is one PR.
 - 5-6 Pin and checksum the Windows ffmpeg download in `build.ps1`.
 - 5-7 Move to `.NET 11` `ProcessStartInfo.KillOnParentExit`.
 - 5-8 Bound x264 latency on Windows (only if Windows smoke W3 loses the clap).
+- 5-9 Start the Linux ffmpeg chain in its own session (`setsid`) so a terminal Ctrl+C or hangup no longer reaches ffmpeg as a second signal (residual of story 2-2, architecture §5.1; does not cover a cgroup kill at logout).
+- 5-10 Core test fixture leaks temp directories: `ControllerFixture.NewTempDir` (`tests/MyScreenRecorder.Core.Tests/ControllerFixture.cs:86`) leaves two `/tmp/srec-ctl-*` directories per run, one empty and one holding a zero-byte `ffmpeg` (found by the story 2-2 QA review, pre-existing).
 - Future epic (not tracked here): Wayland via xdg-desktop-portal + PipeWire.
 
 ## 7. Sequencing
