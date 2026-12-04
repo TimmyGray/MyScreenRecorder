@@ -16,7 +16,15 @@ internal static class Program
             return 1;
         }
 
-        return StartAvalonia(session, args);
+        try
+        {
+            return StartAvalonia(session, args);
+        }
+        catch (Exception error) when (error.Message == "XOpenDisplay failed")
+        {
+            Console.Error.WriteLine("ERROR: Could not open DISPLAY '" + Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) + "'. MyScreenRecorder needs a reachable Xorg (X11) session.");
+            return 1;
+        }
     }
 
     // Kept out of Main: compiling a method loads the assemblies it references, and the NoDisplay exit must not depend on Avalonia loading.

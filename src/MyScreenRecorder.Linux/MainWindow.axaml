@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:MyScreenRecorder.Linux"
         x:Class="MyScreenRecorder.Linux.MainWindow"
         Title="MY SCREEN RECORDER" Width="640" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterScreen"
@@ -8,6 +9,85 @@
     <StackPanel Margin="10,6,10,10">
         <TextBlock x:Name="TitleText" Text="MY SCREEN RECORDER" FontSize="12" Foreground="{StaticResource GreenBrush}"
                    HorizontalAlignment="Center" Margin="0,0,0,8" />
-        <TextBlock x:Name="StatusText" TextWrapping="Wrap" LineHeight="16" Foreground="{StaticResource RedBrush}" />
+
+        <TextBlock Text="- VIDEO -" Foreground="{StaticResource YellowBrush}" Margin="0,0,0,6" />
+        <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="88" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="SOURCE" />
+            <local:Cycler x:Name="SourceCycler" Grid.Column="1" />
+        </Grid>
+
+        <Grid Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="88" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="QUALITY" />
+            <local:Cycler x:Name="VideoQualityCycler" Grid.Column="1" />
+        </Grid>
+
+        <TextBlock Text="- AUDIO -" Foreground="{StaticResource YellowBrush}" Margin="0,0,0,6" />
+        <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="88" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="MIC" />
+            <local:Cycler x:Name="MicCycler" Grid.Column="1" />
+        </Grid>
+        <local:Meter x:Name="MicMeter" Margin="88,0,0,6" />
+
+        <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="88" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="SPEAKER" />
+            <local:Cycler x:Name="SpeakerCycler" Grid.Column="1" />
+        </Grid>
+        <local:Meter x:Name="SpeakerMeter" Margin="88,0,0,6" />
+
+        <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="88" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="QUALITY" />
+            <local:Cycler x:Name="AudioQualityCycler" Grid.Column="1" />
+        </Grid>
+
+        <TextBlock x:Name="AudioStatusText" TextWrapping="Wrap" LineHeight="16" Foreground="{StaticResource RedBrush}"
+                   IsVisible="False" Margin="0,0,0,6" />
+
+        <Grid Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="RecButton" Content="* REC" Margin="0,0,3,0" Click="RecButton_Click" />
+            <Button x:Name="PauseButton" Grid.Column="1" Content="|| PAUSE" Margin="3,0" Click="PauseButton_Click" />
+            <Button x:Name="StopButton" Grid.Column="2" Content="[] STOP" Margin="3,0" Click="StopButton_Click" />
+            <Button x:Name="CancelButton" Grid.Column="3" Content="X CANCEL" Margin="3,0,0,0" Click="CancelButton_Click" />
+        </Grid>
+
+        <TextBlock x:Name="SetprivStatusText" TextWrapping="Wrap" LineHeight="16" Foreground="{StaticResource YellowBrush}"
+                   IsVisible="False" Margin="0,0,0,6" />
+        <TextBlock x:Name="StatusText" Text="READY" TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,8" />
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="SAVE TO" Margin="0,0,8,0" />
+            <TextBlock x:Name="SavePathText" Grid.Column="1" TextTrimming="CharacterEllipsis" />
+            <Button x:Name="OpenButton" Grid.Column="2" Content="OPEN" Margin="6,0,0,0" Click="OpenButton_Click" />
+        </Grid>
     </StackPanel>
 </Window>

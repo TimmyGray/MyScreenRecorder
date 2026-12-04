@@ -9,14 +9,14 @@ development_status:
   1-3-audio-capture-seam: done                    # Core; Windows smoke passed 2026-11-03; PR #2 merged; needs 1-1; before 1-2
   1-4-recorder-controller: done                   # Core; no Windows smoke; PR #4 merged; needs 1-2, 1-3
   epic-1-retrospective: optional
-  epic-2: in-progress
+  epic-2: done
   2-1-linux-projects-skeleton: done               # Linux; PR #5, #6 merged; needs 1-1
   2-2-linux-process-launcher: done               # Linux; PR #7 merged 2026-11-28; needs 1-2, 2-1
   2-3-ffmpeg-on-linux: done                       # Linux + Core; PR #8 merged 2026-12-04; Windows smoke waived by the user; needs 2-2
-  2-4-pulseaudio-capture: review                  # Linux; no Core change, no Windows smoke needed; needs 1-3, 2-1
-  epic-2-retrospective: optional
+  2-4-pulseaudio-capture: done                    # Linux; PR #9 merged 2026-12-04; no Core change, no Windows smoke needed; needs 1-3, 2-1
+  epic-2-retrospective: done                     # epic-2-retro-2026-12-04.md
   epic-3: backlog
-  3-1-linux-main-window: backlog                  # Linux UI; needs 1-4, 2-2, 2-3, 2-4
+  3-1-linux-main-window: review                    # Linux UI; Linux smoke L1–L10 manual; needs 1-4, 2-2, 2-3, 2-4
   3-2-live-preview: backlog                       # Linux UI; needs 3-1
   3-3-region-selector: backlog                    # Linux UI; needs 3-1
   3-4-x11-overlays: backlog                       # Linux UI; needs 3-1, 3-3

@@ -18,6 +18,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            LinuxCrashHandler.Register(() => desktop.MainWindow);
             desktop.MainWindow = new MainWindow(Session);
         }
 

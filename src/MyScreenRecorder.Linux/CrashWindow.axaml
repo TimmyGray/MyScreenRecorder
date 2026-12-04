@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MyScreenRecorder.Linux.CrashWindow"
+        Title="MyScreenRecorder" Width="640" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource FgBrush}"
+        FontFamily="{StaticResource PixelFont}" FontSize="10">
+    <StackPanel Margin="12">
+        <TextBlock x:Name="ErrorText" TextWrapping="Wrap" LineHeight="16" MaxHeight="480" Margin="0,0,0,12" />
+        <Button Content="OK" HorizontalAlignment="Right" IsDefault="True" IsCancel="True" Click="Ok_Click" />
+    </StackPanel>
+</Window>

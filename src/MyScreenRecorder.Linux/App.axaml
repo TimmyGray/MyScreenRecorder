@@ -2,9 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="MyScreenRecorder.Linux.App"
              RequestedThemeVariant="Dark">
-    <Application.Styles>
-        <SimpleTheme />
-    </Application.Styles>
     <Application.Resources>
         <ResourceDictionary>
             <Color x:Key="BgColor">#000000</Color>
@@ -20,4 +17,27 @@
             <FontFamily x:Key="PixelFont">avares://MyScreenRecorder/Assets/Fonts#Press Start 2P, monospace</FontFamily>
         </ResourceDictionary>
     </Application.Resources>
+    <Application.Styles>
+        <SimpleTheme />
+        <Style Selector="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource FgBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button">
+            <Setter Property="Foreground" Value="{StaticResource FgBrush}" />
+            <Setter Property="Background" Value="{StaticResource BgBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource FgBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button:pointerover">
+            <Setter Property="Foreground" Value="{StaticResource BgBrush}" />
+            <Setter Property="Background" Value="{StaticResource FgBrush}" />
+        </Style>
+        <Style Selector="Button:disabled">
+            <Setter Property="Opacity" Value="0.4" />
+        </Style>
+    </Application.Styles>
 </Application>
