@@ -14,7 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\MyScreenRecorder.Platform.Linux\MyScreenRecorder.Platform.Linux.csproj" />
-    <ProjectReference Include="..\..\src\MyScreenRecorder.Linux\MyScreenRecorder.Linux.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\src\MyScreenRecorder.Linux\MyScreenRecorder.Linux.csproj" />
     <ProjectReference Include="..\MyScreenRecorder.Platform.Linux.TestHost\MyScreenRecorder.Platform.Linux.TestHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

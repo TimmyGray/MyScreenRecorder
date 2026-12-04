@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -131,6 +132,89 @@ public sealed class LinuxAppProcessTests
         }
     }
 
+    [Fact]
+    public async Task Unreachable_DISPLAY_prints_the_exact_error_and_exits_with_1()
+    {
+        var start = CreateStartInfo(environment =>
+        {
+            Set(environment, "DISPLAY", ":99");
+            Set(environment, "XDG_SESSION_TYPE", "x11");
+            Set(environment, "WAYLAND_DISPLAY", null);
+        });
+        using var process = Process.Start(start)!;
+        var stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var exited = process.WaitForExit(TimeSpan.FromSeconds(30));
+        try
+        {
+            Assert.True(exited, "the app did not exit within 30 s");
+            Assert.Equal(1, process.ExitCode);
+            Assert.Equal("ERROR: Could not open DISPLAY ':99'. MyScreenRecorder needs a reachable Xorg (X11) session.\n", await stderr);
+            Assert.Equal(string.Empty, await stdout);
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+            }
+        }
+    }
+
+    [Fact]
+    public async Task X11_window_is_full_size_starts_two_idle_default_captures_and_closes_cleanly()
+    {
+        Assert.SkipUnless(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")), "needs an X11 session (DISPLAY)");
+        Assert.SkipUnless(OnPath("xwininfo"), "needs xwininfo on PATH");
+        Assert.SkipUnless(OnPath("xprop"), "needs xprop on PATH");
+        Assert.SkipUnless(OnPath("wmctrl"), "needs wmctrl on PATH");
+        Assert.SkipUnless(OnPath("pactl"), "needs pactl 16 or later on PATH with --format=json");
+        Assert.SkipUnless((await RunXwininfoAsync("-root")).ExitCode == 0, "needs a reachable X server (DISPLAY)");
+        var home = Directory.CreateTempSubdirectory("msr-app-ready-");
+        var config = Path.Combine(home.FullName, ".config");
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(Path.Combine(home.FullName, "Videos"));
+        var start = CreateStartInfo(environment =>
+        {
+            Set(environment, "HOME", home.FullName);
+            Set(environment, "XDG_CONFIG_HOME", config);
+            Set(environment, "XDG_SESSION_TYPE", "x11");
+            Set(environment, "WAYLAND_DISPLAY", null);
+        });
+        using var process = Process.Start(start)!;
+        var stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            var window = await WaitForOwnWindow(process.Id);
+            Assert.Equal(640, window.Width);
+            Assert.Equal(340, window.Height);
+            Assert.Equal(1, SpawnThreadCount(process.Id));
+            Assert.False(File.Exists(Path.Combine(config, "MyScreenRecorder", "settings.json")), "startup must not save settings");
+            var expectedSources = await DefaultCaptureSources();
+            var actualSources = await WaitForAppCaptureSources(process.Id, expectedSources.Count);
+            Assert.Equal(expectedSources, actualSources);
+
+            var closed = await RunToolAsync("wmctrl", "-i", "-c", window.Id);
+            Assert.Equal(0, closed.ExitCode);
+            await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal(string.Empty, await stdout);
+            Assert.Equal(string.Empty, await stderr);
+            await WaitForNoAppCaptureSources();
+        }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+            }
+            home.Delete(recursive: true);
+        }
+    }
+
     private static string AppDirectory()
     {
         return typeof(LinuxAppProcessTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
@@ -175,6 +259,138 @@ public sealed class LinuxAppProcessTests
         {
             environment[name] = value;
         }
+    }
+
+    private static async Task<(string Id, int Width, int Height)> WaitForOwnWindow(int pid)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            var result = await RunXwininfoAsync("-name", WindowTitle);
+            if (result.ExitCode == 0 && result.Output.Contains("Map State: IsViewable", StringComparison.Ordinal))
+            {
+                var id = result.Output.Split('\n').Single(line => line.Contains("Window id:", StringComparison.Ordinal)).Split(' ', StringSplitOptions.RemoveEmptyEntries)[3];
+                var owner = await RunToolAsync("xprop", "-id", id, "_NET_WM_PID");
+                if (owner.ExitCode == 0 && owner.Output.Trim().EndsWith("= " + pid, StringComparison.Ordinal))
+                {
+                    return (id, ReadDimension(result.Output, "Width:"), ReadDimension(result.Output, "Height:"));
+                }
+            }
+            await Task.Delay(250, TestContext.Current.CancellationToken);
+        }
+        throw new TimeoutException("no viewable main window owned by PID " + pid + " appeared within 30 s");
+    }
+
+    private static int ReadDimension(string output, string name)
+    {
+        var line = output.Split('\n').Single(line => line.TrimStart().StartsWith(name, StringComparison.Ordinal));
+        return int.Parse(line.Split(':')[1].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<HashSet<int>> DefaultCaptureSources()
+    {
+        var defaultSource = (await RunToolAsync("pactl", "get-default-source")).Output.Trim();
+        var defaultSink = (await RunToolAsync("pactl", "get-default-sink")).Output.Trim();
+        var sinks = await RunToolAsync("pactl", "--format=json", "list", "sinks");
+        Assert.Equal(0, sinks.ExitCode);
+        string? monitor;
+        using (var document = JsonDocument.Parse(sinks.Output))
+        {
+            monitor = document.RootElement.EnumerateArray()
+                .Where(sink => sink.GetProperty("name").GetString() == defaultSink)
+                .Select(sink => sink.GetProperty("monitor_source").GetString())
+                .SingleOrDefault();
+        }
+        Assert.NotNull(monitor);
+        var sources = await RunToolAsync("pactl", "--format=json", "list", "sources");
+        Assert.Equal(0, sources.ExitCode);
+        using var sourcesDocument = JsonDocument.Parse(sources.Output);
+        return sourcesDocument.RootElement.EnumerateArray()
+            .Where(source => source.GetProperty("name").GetString() == defaultSource || source.GetProperty("name").GetString() == monitor)
+            .Select(source => source.GetProperty("index").GetInt32())
+            .ToHashSet();
+    }
+
+    private static async Task<HashSet<int>> WaitForAppCaptureSources(int pid, int expectedCount)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        HashSet<int> sources = new();
+        while (DateTime.UtcNow < deadline)
+        {
+            sources = await AppCaptureSources();
+            if (sources.Count == expectedCount)
+            {
+                return sources;
+            }
+            bool alive;
+            try
+            {
+                using var app = Process.GetProcessById(pid);
+                alive = !app.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                alive = false;
+            }
+            Assert.True(alive, "the app exited before its idle captures appeared");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+        return sources;
+    }
+
+    private static async Task<HashSet<int>> AppCaptureSources()
+    {
+        var result = await RunToolAsync("pactl", "--format=json", "list", "source-outputs");
+        Assert.Equal(0, result.ExitCode);
+        using var document = JsonDocument.Parse(result.Output);
+        return document.RootElement.EnumerateArray()
+            .Where(output => output.GetProperty("properties").TryGetProperty("application.name", out var name) && name.GetString() == "MyScreenRecorder")
+            .Select(output => output.GetProperty("source").GetInt32())
+            .ToHashSet();
+    }
+
+    private static int SpawnThreadCount(int pid)
+    {
+        // Linux comm is limited to 15 bytes, so the launcher's msr-process-spawn name is truncated.
+        return Directory.GetDirectories($"/proc/{pid}/task")
+            .Count(directory => File.ReadAllText(Path.Combine(directory, "comm")).Trim() == "msr-process-spa");
+    }
+
+    private static async Task WaitForNoAppCaptureSources()
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        HashSet<int> sources;
+        do
+        {
+            sources = await AppCaptureSources();
+            if (sources.Count == 0)
+            {
+                return;
+            }
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        } while (DateTime.UtcNow < deadline);
+        Assert.Empty(sources);
+    }
+
+    private static async Task<(int ExitCode, string Output, string Error)> RunToolAsync(string fileName, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(fileName)
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+        start.Environment["LC_ALL"] = "C";
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        var error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
+        await Task.WhenAll(output, error);
+        return (process.ExitCode, output.Result, error.Result);
     }
 
     internal static bool OnPath(string name)

@@ -1,6 +1,6 @@
 # Story 2.4: PulseAudio capture and device catalog
 
-Status: review
+Status: done
 
 ## Story
 
@@ -1777,3 +1777,4 @@ UPDATED:
 - 2026-12-04: Implementation started on `feat/linux-2-4-pulseaudio-capture` (from `origin/main` 8b2626d, PR #8 / 2-3 merged). The four fixtures were regenerated from the live server because it now carries the runtime `combined` null sink (Task 2 device check; user decision in the Decision Record): sizes 15 128 / 8 576 / 56 / 62 bytes, and AC1's `Outputs()` list gained `combined.monitor` ("Combined"). Red step: 9 × `CS0246`. Green: Linux non-Integration 129, Linux project 142 (13 Integration, 0 skipped), solution non-Integration 431.
 - 2026-12-04: Implementation verified on `feat/linux-2-4-pulseaudio-capture`: all 40 live guard mutants killed (G16 retired by OQ1; G41 killed after the redesign); Debug and Release `--no-incremental` 0/0; solution non-Integration 431/0/0 three times; Linux project 142/0/0 three times (0 skipped); Integration-only 13; Core 302; forbidden-path diff empty; docs updated; Status `review`. The only deviation is the fixture regeneration recorded in the 2026-12-04 Decision Record entry.
 - 2026-12-04: Orchestrator review cycle: pre-handover (four lenses) and doc-claims check found no code defect; nine documentation corrections applied (the `MmDeviceCatalog`/`LastError` wording in three places, the `fragsize` arithmetic in this story and in architecture §5.2 with a dated note, the stale fixture sizes in the 2026-11-30 entry, "either list query" in AC3, the P4 row's missing-`device.class` case, the deviation note's byte-identical statement, the "once once" typo, and the narrowed 3-1 membership hand-off in the epics), the handler-stop restart residual recorded in Trap 4 and the 3-1 hand-off, and both reviews' outcomes recorded in Review Findings. Status stays `review` until the PR merges.
+- 2026-12-04: Status done: PR #9 merged into `main` (`dbd0c2b`); Epic 2 is complete (4/4 stories).
