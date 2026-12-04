@@ -23,6 +23,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="..\MyScreenRecorder\Assets\PressStart2P-Regular.ttf" Link="Assets\Fonts\PressStart2P-Regular.ttf" Condition="Exists('..\MyScreenRecorder\Assets\PressStart2P-Regular.ttf')" />
+    <None Include="..\..\tools\linux\ffmpeg" Link="ffmpeg" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" Condition="Exists('..\..\tools\linux\ffmpeg')" />
   </ItemGroup>
 
 </Project>

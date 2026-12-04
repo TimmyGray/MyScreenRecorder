@@ -11,6 +11,7 @@ using Xunit;
 namespace MyScreenRecorder.Platform.Linux.Tests;
 
 [Trait("Category", "Integration")]
+[Collection(typeof(IntegrationCollection))]
 public sealed class LauncherHostProcessTests
 {
     private static string Metadata(string key) => typeof(LauncherHostProcessTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == key).Value!;

@@ -14,6 +14,8 @@ Amendment 2026-11-19 (story 2.2 planning, decided by the user on 2026-11-19, rec
 
 Amendment 2026-11-20 (story 2.2 development, decided by the orchestrator, recorded in story 2.2's Decision Record): wording corrections from the story's doc-claims check in §5.1 and the 2026-11-18/19 notes (the direct wrap "does not reliably" leave a valid MKV; `Process.Id` of a *wrapped* child; `ENOEXEC` files run under `/bin/sh`; children keep the locale, the environment passes through apart from the shell side effects; `KILL` leaves no trailer; the fallback keeps `Process` objects; the UI is story 3-1), the known residual of a `/bin/sh` that exists but cannot run, and the risk-row note that a missing `/bin/sh` and a missing `setpriv` look the same to the warning planned for 3-1.
 
+Amendment 2026-11-28 (story 2.3 development, decided by the user on 2026-11-28 where an open question existed; recorded in story 2.3's Decision Record): §4 states the launcher precondition that story 2.2 handed to 2.3 (rooted `FileName`, `ArgumentList`, no shell execute); §5.4 records the 107-UTF-8-byte limit, the relative-`XDG_RUNTIME_DIR` fallback and the `Path.GetTempPath()/CoreFxPipe_` path mapping; §5.5 names `LinuxFfmpeg.CheckCapabilities`, its exact parsing and failure outcome and the story 3-1 composition hand-off; §6 adds the probed `-i :0+1920,0` form and the Matroska `streams[*].tags.DURATION` fact. D6, D8 and the launcher contract are unchanged.
+
 This document is self-contained: an implementer needs nothing from the planning conversation. When the code or a tool behaves differently from what is written here, **stop and ask the user**; do not pick an alternative silently.
 
 ## 1. Read first (in this order)
@@ -101,6 +103,9 @@ public interface IChildProcessLauncher
     // Throws only when the process did not start (whatever Process.Start throws); once it has started,
     // wrapping/registration failures are handled inside and never thrown (callers do not kill on catch).
     // Never returns before the process has started.
+    // May be called from any thread. Callers pass a rooted ProcessStartInfo.FileName, add
+    // arguments through ProcessStartInfo.ArgumentList (leave ProcessStartInfo.Arguments
+    // empty), and set ProcessStartInfo.UseShellExecute to false.
     void Start(Process process);
 }
 
@@ -191,7 +196,8 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 
 - `UnixSocketPipeFactory` uses the same `NamedPipeServerStream(name, PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 0, 1 << 20)` as Windows, with a **rooted** name `$XDG_RUNTIME_DIR/srec_<sessionId>_<index>`; `FfmpegInput` = `unix:<that path>`.
 - On Unix the server binds and listens in the constructor; a rooted name is used verbatim; Dispose unlinks the file (dotnet/runtime `NamedPipeServerStream.Unix.cs`). Verified end to end with ffmpeg `-i unix:<path>`; connection in ~10 ms.
-- If `XDG_RUNTIME_DIR` is empty, not an existing directory, or the UTF-8 path exceeds 107 bytes (`sun_path` is 108 bytes), use the non-rooted name `srec_<sessionId>_<index>` (→ `/tmp/CoreFxPipe_…`, still protected by the `CurrentUserOnly` peer-credential check).
+- If `XDG_RUNTIME_DIR` is empty, not an existing directory, a relative path (even to an existing directory; decided 2026-11-28, story 2.3 OQ2), or the UTF-8 path exceeds 107 bytes (`sun_path` is 108 bytes), use the non-rooted name `srec_<sessionId>_<index>` (→ `/tmp/CoreFxPipe_…`, still protected by the `CurrentUserOnly` peer-credential check). Exactly 107 UTF-8 bytes is accepted; 108 is not. The fallback's actual file is `Path.GetTempPath()/CoreFxPipe_<name>` (it follows `TMPDIR`), and `FfmpegInput` is that absolute path, because ffmpeg's working directory is the segment's parts folder.
+- The socket path is chosen from environment data, not a trusted absolute path: non-empty, `Directory.Exists`, a rooted combined path and the UTF-8 byte count are checked before the server constructor runs.
 - Linux caps the socket send buffer at `2 × net.core.wmem_max` (425 984 bytes here), about 1.1 s of audio; the D8 encoder fix keeps the writer from blocking.
 
 ### 5.5 Video capture (story 2.3)
@@ -200,7 +206,7 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 - Stop stays `q\n` on stdin (exit code 0). `SIGINT`/`SIGTERM` also produce valid files but exit with 255; no code may treat 255 from a signalled stop as a recording failure.
 - Never add `-shortest` (stalls the pipeline, measured).
 - Known residuals, accepted: per segment the audio ends 0.15–0.27 s before the video and starts ~65 ms ahead of it.
-- Capability check at startup (Linux app): `ffmpeg -hide_banner -devices` contains `x11grab`; `ffmpeg -hide_banner -protocols` lists `unix` under `Input:`. Otherwise status `ERROR: ffmpeg at <path> lacks x11grab/unix support` and REC disabled.
+- Capability check at startup (Linux app): `LinuxFfmpeg.CheckCapabilities(string ffmpegPath, IChildProcessLauncher launcher)` in Platform.Linux runs `ffmpeg -hide_banner -devices` and then `ffmpeg -hide_banner -protocols` through the supplied launcher (the caller-supplied rooted `FileName`; a relative path is rejected by the launcher before any child starts, story 2-3 C8; `ArgumentList`, `UseShellExecute = false`, both streams drained). A device is `x11grab` only when the second space-delimited field of a devices line is exactly `x11grab`; a protocol counts only as the exact trimmed line `unix` read after the column-0 `Input:` heading and before the column-0 `Output:` heading. A complete exit-0 listing that lacks an entry returns the status text `ERROR: ffmpeg at <path> lacks x11grab/unix support`; a nonzero query is not evidence of absence and throws `InvalidOperationException("ffmpeg -hide_banner <-devices|-protocols> exited with code <n>")`; launcher start exceptions propagate. No timeout is specified (decided 2026-11-28, story 2.3 OQ3). A null result means capable. Story 3-1 creates one locator and one launcher, calls the check once only when `Resolve()` returned a path (a null path keeps `ERROR: ffmpeg not found` and does not call the helper), and implements the REC/status gate itself: a returned string does not by itself change `RecorderController.CanStart`.
 
 ### 5.6 Screens and session (stories 2.1, 3.1)
 
@@ -266,6 +272,8 @@ Probed on the dev machine (Mint 22.3, X11 Cinnamon/Muffin, PipeWire 1.0.5 + pipe
 |---|---|
 | BtbN linux64-gpl has x11grab, pulse, libx264, aac, pcm_s16le, `unix` protocol; no alsa, no pipewire | `ffmpeg -hide_banner -devices`, `-encoders`, `-protocols` |
 | x11grab with the project's args yields correct size/duration; concat `-c copy` of segments works | 3 s grab of `:0.0+1920,0` 2560×1440 → 1280×720, 3.067 s |
+| x11grab accepts the display without a screen number (`-i :0+1920,0`) | story 2.3 probe: pinned BtbN `n9.0.2-39-g7adfbe40dc` recorded 45 frames/3.000 s at 2560×1440 scaled to 1280×720, decode exit 0 with empty stderr |
+| This ffprobe exposes MKV stream durations only as `streams[*].tags.DURATION` (`00:00:03.067000000`), not `streams[*].duration`; `format.duration` is only the longest stream | story 2.3 probe; `-show_entries stream_tags=DURATION` |
 | Region outside the root fails with exit 234 | "Capture area … outside the screen size 6400x1440" |
 | `q` → exit 0; SIGINT/SIGTERM → valid file, exit 255 | ffmpeg `fftools/ffmpeg.c` sigterm handler; probe |
 | ffmpeg ignores stdin EOF; an orphan keeps recording | probe: `kill -9` of the parent → ffmpeg reparented to PID 1, still running |
