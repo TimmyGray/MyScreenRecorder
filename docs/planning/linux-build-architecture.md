@@ -178,7 +178,7 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 ### 5.2 Audio capture (story 2.4)
 
 - `PulseSimpleCapture : IAudioCapture` P/Invokes `libpulse-simple.so.0` (`pa_simple_new`, `pa_simple_read`, `pa_simple_free`, `pa_strerror`; `PA_STREAM_RECORD = 2`, `PA_SAMPLE_FLOAT32LE = 5`). Use the versioned library names; bare names fail because only `.so.0` exists.
-- Sample spec float32le / 48000 / 2 channels; the server converts (a 4-channel s32le sink monitor arrives as 2-channel float). `pa_buffer_attr.fragsize = 3840` bytes (20 ms). Without it the first read takes ~2 s.
+- Sample spec float32le / 48000 / 2 channels; the server converts (a 4-channel s32le sink monitor arrives as 2-channel float). `pa_buffer_attr.fragsize = 3840` bytes (10 ms; corrected 2026-12-04 by story 2.4's review — 480 stereo float frames, not 960). Without it the first read takes ~2 s.
 - One blocking read thread per source; it raises `DataAvailable`. `pa_simple_*` calls for one stream happen only on that thread (including `pa_simple_free` at shutdown).
 - `loopback` is ignored by the Linux factory: the "speaker" device id is already a monitor source name.
 - **Trap:** pipewire-pulse silently connects to the default device when the requested name does not exist. The factory checks the id against the catalog before opening and throws otherwise.

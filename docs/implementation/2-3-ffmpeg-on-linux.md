@@ -1,6 +1,6 @@
 # Story 2.3: ffmpeg on Linux: locator, x11grab, Unix-socket audio
 
-Status: review
+Status: done
 
 ## Story
 
@@ -1604,3 +1604,4 @@ Windows smoke evidence: pending the user's W1–W9 report; the tracker line stay
 - 2026-11-28 (development): implemented on `feat/linux-2-3-ffmpeg-on-linux` from `0b0e368`. Debug/Release `--no-incremental` 0/0; solution non-Integration 385/385 (three runs); Linux 94/94 with 0 skipped (three runs); Integration-only 11/11; Core 302; Linux non-Integration 83; G1–G25 all killed with no survivor (ETXTBSY harness direct 65/300 vs cp 0/300); leftover checks clean. Task 2's red-step sentence now records the actual `CS0246`/`CS0103` errors instead of `CS0246`/`CS0234`. Status `review`: Windows smoke (AC6) is pending with the user.
 - 2026-11-28: Pre-handover review and doc-claims check run by the orchestrator (fresh subagents, probes in their own copies): no code defect — three wording corrections applied (the parser is space-delimited over column-0 headings, in the OQ3 Decision Record and architecture §5.5; AC1 names an existing rooted runtime directory with the test's temp directory instead of a literal `/run/user/1000` path; "caller-supplied" rooted `FileName` in both texts), Trap 5 records the socket-path file-clobber edge, and every other finding is accepted with its reason or pending on the Windows smoke. Status stays `review` (AC6 pending).
 - 2026-12-04: AC6 (Windows smoke W1–W9) waived by the user — Windows work is deferred to the first Windows build of the combined Linux work; the DoD walk and AC6 record the waiver. Status follows the PR merge to `done`.
+- 2026-12-04: Status done: PR #8 merged into `main` (`8b2626d`); tests re-verified green the same day before the commit (Debug 0/0; solution non-Integration 385/385; Linux project 94/94 with 0 skipped).
