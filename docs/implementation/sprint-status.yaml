@@ -1,4 +1,4 @@
-# generated: 2026-10-29   last_updated: 2026-11-28
+# generated: 2026-10-29   last_updated: 2026-12-04
 project: MyScreenRecorder
 story_location: docs/implementation
 planning: docs/planning/epics-linux-build.md
@@ -12,8 +12,8 @@ development_status:
   epic-2: in-progress
   2-1-linux-projects-skeleton: done               # Linux; PR #5, #6 merged; needs 1-1
   2-2-linux-process-launcher: done               # Linux; PR #7 merged 2026-11-28; needs 1-2, 2-1
-  2-3-ffmpeg-on-linux: review                     # Linux + Core; Windows smoke pending; needs 2-2
-  2-4-pulseaudio-capture: backlog                 # Linux; needs 1-3, 2-1
+  2-3-ffmpeg-on-linux: done                       # Linux + Core; PR #8 merged 2026-12-04; Windows smoke waived by the user; needs 2-2
+  2-4-pulseaudio-capture: review                  # Linux; no Core change, no Windows smoke needed; needs 1-3, 2-1
   epic-2-retrospective: optional
   epic-3: backlog
   3-1-linux-main-window: backlog                  # Linux UI; needs 1-4, 2-2, 2-3, 2-4

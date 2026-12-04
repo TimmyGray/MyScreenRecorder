@@ -1,0 +1,1 @@
+alsa_input.usb-BEHRINGER_UMC204HD_192k-00.analog-stereo
