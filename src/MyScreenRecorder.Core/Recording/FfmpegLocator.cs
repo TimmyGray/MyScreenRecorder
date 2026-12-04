@@ -125,7 +125,7 @@ public sealed class FfmpegLocator
                 try
                 {
                     string candidate = Path.Combine(entry, _options.ExecutableName);
-                    if (File.Exists(candidate)) return candidate;
+                    if (File.Exists(candidate)) return Path.GetFullPath(candidate);
                 }
                 catch
                 {

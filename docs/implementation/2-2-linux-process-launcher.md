@@ -1,6 +1,6 @@
 # Story 2.2: Linux process launcher
 
-Status: review
+Status: done
 
 ## Story
 
@@ -1268,3 +1268,4 @@ Verifier: fresh subagent over 229 items (CLAUDE.md 17, story Dev Agent Record an
 - 2026-11-19: Development (status review). Implemented Tasks 1–8 as written; corrections made in development and recorded in the normative sections: Task 1 `libx264` grep, Task 8 comment list (ETXTBSY comment), L1 input/expectation (`LC_ALL` removed by the test, asserted absent), Group C header (fakes written by a `cp` child). Four open decisions in the Dev Agent Record (untested guard X4, architecture §5.1 "keeps their PIDs", a non-working `/bin/sh`, the interface docstring).
 - 2026-11-20: Decisions by the orchestrator (five Decision Record entries): C11 added (C table, guard G25; X4 killed; counts 362 / 71 in AC7 and Task 8); architecture §5.1 and amendment notes corrected (seven sentences, broken-`/bin/sh` residual, amendment note 2026-11-20); the broken-`/bin/sh` residual recorded; the interface precondition and the Core `FakeFfmpeg.cs` `ETXTBSY` race added to the epics 2-3 hand-off; the CLAUDE.md `DOTNET_ROOT` sentence names both registration files. Status stays review.
 - 2026-11-20: QA review (PASS WITH CONCERNS) fixes, decided by the orchestrator: Windows skip in the three normal-run classes (temp dirs after the skip), Contract Guardrail docstring = code, new L13 (verbatim arguments, empty child `PATH`), L6 `ArgumentList` assertion, accepted failed-wrapped-`Start` residual (Decision Record, hand-offs 3-1/3-2), backlog 5-10; guards G26–G29; counts 363 / 72. Status stays review.
+- 2026-11-28: Status done: PR #7 merged into `main` (`0b0e368`); tests re-verified green the same day before the merge (Debug build 0 warnings / 0 errors; non-Integration 363/363; Linux project 72/72 with 0 skipped, 10 Integration; no leftover processes or `msr-*` temp dirs).

@@ -234,6 +234,20 @@ public sealed class FfmpegLocatorTests : IDisposable
     }
 
     [Fact]
+    public void Path_RelativeEntry_ReturnsAnAbsolutePath()
+    {
+        string withExe = NewDir("relative");
+        string expected = Touch(withExe, "ffmpeg");
+        string relative = Path.GetRelativePath(Environment.CurrentDirectory, withExe);
+        Assert.False(Path.IsPathRooted(relative));
+
+        string? result = Locator(Options(withAssembly: false, name: "ffmpeg"), NewDir("base"), () => relative).Resolve();
+
+        Assert.Equal(expected, result);
+        Assert.True(Path.IsPathRooted(result));
+    }
+
+    [Fact]
     public void Resolve_NothingFound_ReturnsNull()
     {
         Assert.Null(Locator(Options(withAssembly: false), NewDir("base"), () => NewDir("empty")).Resolve());

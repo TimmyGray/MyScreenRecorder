@@ -1,10 +1,16 @@
 using System;
+using System.Buffers.Binary;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using MyScreenRecorder.Audio;
+using MyScreenRecorder.Capture;
 using MyScreenRecorder.Platform.Linux;
+using MyScreenRecorder.Recording;
+using NAudio.Wave;
 
 namespace MyScreenRecorder.Platform.Linux.TestHost;
 
@@ -12,11 +18,16 @@ internal static class Program
 {
     public static int Main(string[] args)
     {
+        return args[0] == "segment" ? RunSegment(args) : RunChild(args);
+    }
+
+    private static int RunChild(string[] args)
+    {
         var launcher = args[0] switch
         {
             "wrapped" => LinuxChildProcessLauncher.Create(),
             "fallback" => new LinuxChildProcessLauncher(null),
-            _ => throw new ArgumentException("first argument: wrapped or fallback"),
+            _ => throw new ArgumentException("first argument: wrapped, fallback or segment"),
         };
         if (args[0] == "wrapped" && !launcher.UsesParentDeathSignal)
         {
@@ -50,6 +61,35 @@ internal static class Program
         return 0;
     }
 
+    private static int RunSegment(string[] args)
+    {
+        var launcher = new ReportingLauncher();
+        if (!launcher.UsesParentDeathSignal)
+        {
+            Console.Error.WriteLine("setpriv with --pdeathsig not found");
+            return 2;
+        }
+
+        using var audio = new AudioEngine(new SineCaptureFactory());
+        audio.SetMic("sine");
+        var pipes = new ReportingPipeFactory();
+        var target = new CaptureTarget(TargetKind.Region, new Rectangle(1920, 0, 2560, 1440), "MON 2", new[] { 2 });
+        var writer = new SegmentWriter(args[1], args[2], 0, target, VideoQuality.P720, AudioQuality.Aac256, audio, args[4], launcher, pipes, new X11Grab(args[3]));
+        try
+        {
+            writer.StartAsync().GetAwaiter().GetResult();
+            Console.WriteLine("STARTED " + pipes.FfmpegInput + " " + launcher.LastProcessId);
+            Console.ReadLine();
+            writer.StopAsync().GetAwaiter().GetResult();
+            Console.WriteLine("STOPPED " + writer.FilePath);
+            return 0;
+        }
+        finally
+        {
+            writer.StopAsync().GetAwaiter().GetResult();
+        }
+    }
+
     private static void Drain(Stream stream)
     {
         new Thread(() =>
@@ -62,5 +102,98 @@ internal static class Program
             {
             }
         }) { IsBackground = true }.Start();
+    }
+
+    private sealed class ReportingLauncher : IChildProcessLauncher
+    {
+        private readonly LinuxChildProcessLauncher _inner = LinuxChildProcessLauncher.Create();
+
+        public bool UsesParentDeathSignal => _inner.UsesParentDeathSignal;
+
+        public int LastProcessId { get; private set; }
+
+        public void Start(Process process)
+        {
+            _inner.Start(process);
+            LastProcessId = process.Id;
+        }
+    }
+
+    private sealed class ReportingPipeFactory : IAudioPipeFactory
+    {
+        private readonly UnixSocketPipeFactory _inner = new();
+
+        public string? FfmpegInput { get; private set; }
+
+        public IAudioPipe Create(string sessionId, int index)
+        {
+            var pipe = _inner.Create(sessionId, index);
+            FfmpegInput = pipe.FfmpegInput;
+            return pipe;
+        }
+    }
+
+    private sealed class SineCaptureFactory : IAudioCaptureFactory
+    {
+        public IAudioCapture Open(string deviceId, bool loopback)
+        {
+            if (deviceId != "sine")
+            {
+                throw new ArgumentException("unknown test device", nameof(deviceId));
+            }
+
+            return new SineCapture();
+        }
+    }
+
+    private sealed class SineCapture : IAudioCapture
+    {
+        private const int Rate = 48000;
+        private const int FramesPerChunk = Rate / 100;
+        private readonly byte[] _bytes = new byte[FramesPerChunk * 2 * sizeof(float)];
+        private volatile bool _running;
+        private Thread? _thread;
+        private int _frame;
+
+        public WaveFormat Format { get; } = WaveFormat.CreateIeeeFloatWaveFormat(Rate, 2);
+
+        public event Action<byte[], int>? DataAvailable;
+
+        public event Action? Stopped;
+
+        public void Start()
+        {
+            _running = true;
+            _thread = new Thread(Pump) { IsBackground = true, Name = "SineCapture" };
+            _thread.Start();
+        }
+
+        public void Stop()
+        {
+            _running = false;
+            _thread?.Join(2000);
+            _thread = null;
+            Stopped?.Invoke();
+        }
+
+        public void Dispose() => Stop();
+
+        private void Pump()
+        {
+            while (_running)
+            {
+                for (var i = 0; i < FramesPerChunk; i++)
+                {
+                    var sample = (float)(0.25 * Math.Sin(2 * Math.PI * 440 * (_frame + i) / Rate));
+                    var bits = BitConverter.SingleToInt32Bits(sample);
+                    BinaryPrimitives.WriteInt32LittleEndian(_bytes.AsSpan(i * 8, 4), bits);
+                    BinaryPrimitives.WriteInt32LittleEndian(_bytes.AsSpan(i * 8 + 4, 4), bits);
+                }
+
+                _frame += FramesPerChunk;
+                DataAvailable?.Invoke(_bytes, _bytes.Length);
+                Thread.Sleep(10);
+            }
+        }
     }
 }

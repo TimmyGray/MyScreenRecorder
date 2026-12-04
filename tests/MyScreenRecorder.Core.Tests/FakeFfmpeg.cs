@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 
 namespace MyScreenRecorder.Core.Tests;
@@ -33,12 +34,38 @@ public sealed class FakeFfmpeg : IDisposable
     public FakeFfmpeg(string mode = "")
     {
         Path = System.IO.Path.Combine(_dir.FullName, "ffmpeg");
-        File.WriteAllText(Path, Script.Replace("\r\n", "\n") + "\n");
-        if (!OperatingSystem.IsWindows())
+        if (OperatingSystem.IsWindows())
         {
+            File.WriteAllText(Path, Script.Replace("\r\n", "\n") + "\n");
+        }
+        else
+        {
+            WriteExecutable(Path, Script.Replace("\r\n", "\n") + "\n");
             File.SetUnixFileMode(Path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
         Mode = mode;
+    }
+
+    private static void WriteExecutable(string path, string text)
+    {
+        // A child forked by a parallel test inherits this process's open write handle until it execs, and exec of the script then fails with ETXTBSY; cp keeps the write handle in its own process.
+        var source = path + ".src";
+        File.WriteAllText(source, text);
+        try
+        {
+            using (var copy = Process.Start(new ProcessStartInfo("/bin/cp") { UseShellExecute = false, ArgumentList = { source, path } })!)
+            {
+                copy.WaitForExit();
+                if (copy.ExitCode != 0)
+                {
+                    throw new IOException("/bin/cp exited with code " + copy.ExitCode);
+                }
+            }
+        }
+        finally
+        {
+            File.Delete(source);
+        }
     }
 
     public string Path { get; }

@@ -12,6 +12,7 @@ using Xunit;
 namespace MyScreenRecorder.Platform.Linux.Tests;
 
 [Trait("Category", "Integration")]
+[Collection(typeof(IntegrationCollection))]
 public sealed class LinuxAppProcessTests
 {
     private const string NoDisplayMessage = "ERROR: DISPLAY is not set. MyScreenRecorder needs an Xorg (X11) session.";
@@ -176,7 +177,7 @@ public sealed class LinuxAppProcessTests
         }
     }
 
-    private static bool OnPath(string name)
+    internal static bool OnPath(string name)
     {
         var path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         return path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Any(d => File.Exists(Path.Combine(d, name)));
@@ -188,7 +189,7 @@ public sealed class LinuxAppProcessTests
         return exitCode == 0 && output.Contains("Map State: IsViewable", StringComparison.Ordinal);
     }
 
-    private static async Task<(int ExitCode, string Output)> RunXwininfoAsync(params string[] arguments)
+    internal static async Task<(int ExitCode, string Output)> RunXwininfoAsync(params string[] arguments)
     {
         var start = new ProcessStartInfo("xwininfo") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in arguments)
