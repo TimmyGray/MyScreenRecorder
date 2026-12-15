@@ -1,6 +1,6 @@
 # Story 3.1: Main window: record end to end
 
-Status: review
+Status: done
 
 ## Story
 
@@ -2127,3 +2127,4 @@ Manual/guard-probe rows (run on a copy; these are not claimed as xunit kills):
 - 2026-12-04: Implementation complete and moved to `review`. Branch `feat/linux-3-1-linux-main-window` from `dbd0c2b`. Red step recorded CS0246 (`LinuxStartupGate` missing). Final verification: Debug and Release `--no-incremental` 0/0; solution non-Integration 452/0/0 three times; Linux full 165/0/0 three times (0 skipped); Integration-only 15/0/0; Linux non-Integration 150/0/0; Core 302/0/0; forbidden-path diff empty; only the 15-byte `comm` comment added. All 18 automated guard mutants G01–G18 compiled and were killed, and M01–M10 were reproduced on the copy. Live dev-machine probes: ready window 640×340 with two idle captures and one spawn thread; REC/PAUSE/RESUME/STOP produced a clean H264/AAC file (video 11.066 s, audio 10.675 s); Wayland, no-setpriv, capability and unreachable-DISPLAY probes matched their exact texts. The user's L1–L10 smoke and the orchestrator's review skills remain the closure gates; nothing was staged, committed, pushed or opened.
 - 2026-12-04: Orchestrator review cycle: doc-claims (780 items) found zero false claims and one fixed wording partial (the xdg-open/PactlDeviceCatalog "only process caller" sentence in the architecture, two places); pre-handover (four lenses) found no product-code defect and produced two test-robustness fixes (P1's environment isolation; the idle-captures wait tolerating a vanished PID) and one user-decided change (the background fatal dialog wait bounded at two minutes in `LinuxCrashHandler.cs`, its untested-branch reason recorded). The story and the crash-handler Contract Guardrail fence were updated together. Status stays `review` pending the user's L1–L10 smoke.
 - 2026-12-04: The user ran the Linux smoke L1–L10 on the dev machine and reported success (blanket attestation, no failures named); the AC6 evidence row and the DoD walk record it. Status follows the PR merge to `done`.
+- 2026-12-04: Status done: PR #10 merged into `main` (`5057c36`).

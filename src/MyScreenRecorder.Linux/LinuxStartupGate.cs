@@ -18,8 +18,10 @@ internal sealed record LinuxStartupGate(SessionCheckResult Session, string? Capa
 
     internal string? SetprivWarning => UsesParentDeathSignal ? null : LinuxChildProcessLauncher.SetprivMissingWarning;
 
+    internal bool CanPreview => Session.Kind == SessionKind.X11 && CapabilityError is null && UsesParentDeathSignal;
+
     internal bool CanStart(bool controllerCanStart)
     {
-        return controllerCanStart && Session.Kind == SessionKind.X11 && CapabilityError is null && UsesParentDeathSignal;
+        return controllerCanStart && CanPreview;
     }
 }

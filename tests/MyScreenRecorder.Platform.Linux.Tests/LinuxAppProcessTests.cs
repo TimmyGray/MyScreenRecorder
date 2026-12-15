@@ -14,7 +14,7 @@ namespace MyScreenRecorder.Platform.Linux.Tests;
 
 [Trait("Category", "Integration")]
 [Collection(typeof(IntegrationCollection))]
-public sealed class LinuxAppProcessTests
+public sealed partial class LinuxAppProcessTests
 {
     private const string NoDisplayMessage = "ERROR: DISPLAY is not set. MyScreenRecorder needs an Xorg (X11) session.";
     private const string WindowTitle = "MY SCREEN RECORDER";
@@ -189,7 +189,7 @@ public sealed class LinuxAppProcessTests
         {
             var window = await WaitForOwnWindow(process.Id);
             Assert.Equal(640, window.Width);
-            Assert.Equal(340, window.Height);
+            Assert.Equal(618, window.Height);
             Assert.Equal(1, SpawnThreadCount(process.Id));
             Assert.False(File.Exists(Path.Combine(config, "MyScreenRecorder", "settings.json")), "startup must not save settings");
             var expectedSources = await DefaultCaptureSources();
@@ -261,7 +261,7 @@ public sealed class LinuxAppProcessTests
         }
     }
 
-    private static async Task<(string Id, int Width, int Height)> WaitForOwnWindow(int pid)
+    private static async Task<(string Id, int Width, int Height, int X, int Y)> WaitForOwnWindow(int pid)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
         while (DateTime.UtcNow < deadline)
@@ -273,7 +273,15 @@ public sealed class LinuxAppProcessTests
                 var owner = await RunToolAsync("xprop", "-id", id, "_NET_WM_PID");
                 if (owner.ExitCode == 0 && owner.Output.Trim().EndsWith("= " + pid, StringComparison.Ordinal))
                 {
-                    return (id, ReadDimension(result.Output, "Width:"), ReadDimension(result.Output, "Height:"));
+                    await RunToolAsync("wmctrl", "-i", "-a", id);
+                    await Task.Delay(250, TestContext.Current.CancellationToken);
+                    var settled = await RunXwininfoAsync("-id", id);
+                    return (
+                        id,
+                        ReadDimension(settled.Output, "Width:"),
+                        ReadDimension(settled.Output, "Height:"),
+                        ReadDimension(settled.Output, "Absolute upper-left X:"),
+                        ReadDimension(settled.Output, "Absolute upper-left Y:"));
                 }
             }
             await Task.Delay(250, TestContext.Current.CancellationToken);

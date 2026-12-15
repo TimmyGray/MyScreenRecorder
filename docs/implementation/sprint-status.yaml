@@ -16,8 +16,8 @@ development_status:
   2-4-pulseaudio-capture: done                    # Linux; PR #9 merged 2026-12-04; no Core change, no Windows smoke needed; needs 1-3, 2-1
   epic-2-retrospective: done                     # epic-2-retro-2026-12-04.md
   epic-3: backlog
-  3-1-linux-main-window: review                    # Linux UI; Linux smoke L1–L10 manual; needs 1-4, 2-2, 2-3, 2-4
-  3-2-live-preview: backlog                       # Linux UI; needs 3-1
+  3-1-linux-main-window: done                     # Linux UI; PR #10 merged 2026-12-04; Linux smoke L1–L10 passed (user); needs 1-4, 2-2, 2-3, 2-4
+  3-2-live-preview: done                          # Linux UI; L11 passed (user attestation) 2026-12-15; implementation verified 2026-12-14; needs 3-1; branch feat/linux-3-2-live-preview uncommitted, PR pending
   3-3-region-selector: backlog                    # Linux UI; needs 3-1
   3-4-x11-overlays: backlog                       # Linux UI; needs 3-1, 3-3
   epic-3-retrospective: optional
