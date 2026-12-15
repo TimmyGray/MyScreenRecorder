@@ -1,8 +1,12 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using MyScreenRecorder.Audio;
 using MyScreenRecorder.Controller;
@@ -19,11 +23,16 @@ public partial class MainWindow : Window
     private readonly AudioEngine? _audio;
     private readonly FfmpegLocator? _ffmpeg;
     private readonly RecordingSession? _recording;
+    private readonly FfmpegPreview? _preview;
     private readonly RecorderController? _controller;
     private readonly LinuxStartupGate _gate;
     private readonly DispatcherTimer _meterTimer = new() { Interval = TimeSpan.FromMilliseconds(RecorderController.MeterIntervalMs) };
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromMilliseconds(RecorderController.StatusIntervalMs) };
+    private readonly DispatcherTimer _previewTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private WriteableBitmap? _previewBitmap;
     private bool _closing;
+    private bool _closePending;
+    private bool _opened;
 
     public MainWindow()
     {
@@ -37,6 +46,7 @@ public partial class MainWindow : Window
         SavePathText.Text = AppPaths.OutputFolder;
         SavePathText.SetValue(ToolTip.TipProperty, AppPaths.OutputFolder);
 
+        var display = Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) ?? string.Empty;
         _launcher = LinuxChildProcessLauncher.Create();
         _devices = new PactlDeviceCatalog();
         var platform = new PlatformServices(
@@ -44,7 +54,7 @@ public partial class MainWindow : Window
             _devices,
             _launcher,
             new UnixSocketPipeFactory(),
-            new X11Grab(Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) ?? string.Empty),
+            new X11Grab(display),
             LinuxFfmpeg.LocatorOptions);
         _audio = new AudioEngine(platform.AudioCaptures);
         _ffmpeg = new FfmpegLocator(platform.Ffmpeg);
@@ -52,6 +62,7 @@ public partial class MainWindow : Window
         var firstRun = !File.Exists(AppPaths.SettingsFile);
         var settings = Settings.Load();
         string? capabilityError = null;
+        string? ffmpegPath = null;
         try
         {
             _controller = new RecorderController(
@@ -64,7 +75,7 @@ public partial class MainWindow : Window
                 firstRun,
                 settings.Save,
                 action => Dispatcher.UIThread.Post(action));
-            var ffmpegPath = _ffmpeg.Resolve();
+            ffmpegPath = _ffmpeg.Resolve();
             if (ffmpegPath is not null)
             {
                 try
@@ -83,6 +94,12 @@ public partial class MainWindow : Window
         }
 
         _gate = new LinuxStartupGate(session, capabilityError, _launcher.UsesParentDeathSignal);
+        if (_controller is not null && ffmpegPath is not null)
+        {
+            _preview = new FfmpegPreview(_launcher, ffmpegPath, display, action => Dispatcher.UIThread.Post(action), ShowPreviewFrame);
+            _previewTimer.Tick += (_, _) => _preview.Tick();
+        }
+
         if (_controller is not null)
         {
             _controller.Changed += Render;
@@ -98,6 +115,20 @@ public partial class MainWindow : Window
         }
 
         Render();
+    }
+
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        _opened = true;
+        _previewTimer.Start();
+        SyncPreview();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty) SyncPreview();
     }
 
     private async void RecButton_Click(object? sender, RoutedEventArgs e)
@@ -146,19 +177,32 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         if (_closing) return;
         e.Cancel = true;
+        _closePending = true;
+        SyncPreview();
         var close = _controller is null || await _controller.PrepareCloseAsync();
         if (close)
         {
             _closing = true;
             Close();
         }
+        else
+        {
+            _closePending = false;
+            SyncPreview();
+        }
     }
 
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
+        _opened = false;
         _meterTimer.Stop();
         _statusTimer.Stop();
+        _previewTimer.Stop();
+        _preview?.Dispose();
+        PreviewImage.Source = null;
+        _previewBitmap?.Dispose();
+        _previewBitmap = null;
         _controller?.Dispose();
         _recording?.Dispose();
         _audio?.Dispose();
@@ -172,6 +216,7 @@ public partial class MainWindow : Window
         {
             DisableControls();
             SetStatus(new StatusLine(_gate.StatusOverride ?? "ERROR: startup failed", _gate.OverrideSeverity));
+            SyncPreview();
             return;
         }
 
@@ -199,6 +244,36 @@ public partial class MainWindow : Window
         var audioError = LinuxAudioStatus.Text(_devices!.LastError, _audio!.LastError);
         AudioStatusText.Text = audioError;
         AudioStatusText.IsVisible = audioError is not null;
+        SyncPreview();
+    }
+
+    private void SyncPreview()
+    {
+        _preview?.Update(
+            _controller?.Target,
+            _opened && !_closePending && WindowState != WindowState.Minimized && _gate.CanPreview);
+    }
+
+    private void ShowPreviewFrame(PreviewSpec spec, byte[] bytes)
+    {
+        if (_previewBitmap is null || _previewBitmap.PixelSize.Width != spec.Width || _previewBitmap.PixelSize.Height != spec.Height)
+        {
+            PreviewImage.Source = null;
+            _previewBitmap?.Dispose();
+            _previewBitmap = new WriteableBitmap(
+                new PixelSize(spec.Width, spec.Height),
+                new Vector(96, 96),
+                PixelFormat.Bgra8888,
+                AlphaFormat.Premul);
+            PreviewImage.Source = _previewBitmap;
+        }
+
+        using var locked = _previewBitmap.Lock();
+        var rowBytes = spec.Width * 4;
+        for (var y = 0; y < spec.Height; y++)
+        {
+            Marshal.Copy(bytes, y * rowBytes, IntPtr.Add(locked.Address, y * locked.RowBytes), rowBytes);
+        }
     }
 
     private void DisableControls()

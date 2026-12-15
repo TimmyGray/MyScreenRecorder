@@ -87,6 +87,16 @@ public sealed class LinuxStartupGateTests
         Assert.False(gate.CanStart(true));
     }
 
+    [Fact]
+    public void Preview_gate_requires_X11_capability_and_parent_death_signal_without_controller_state()
+    {
+        Assert.True(Gate().CanPreview);
+        Assert.False(Gate(SessionKind.Wayland).CanPreview);
+        Assert.False(Gate(SessionKind.NoDisplay).CanPreview);
+        Assert.False(Gate(capabilityError: "ERROR: capability").CanPreview);
+        Assert.False(Gate(parentDeathSignal: false).CanPreview);
+    }
+
     private static LinuxStartupGate Gate(SessionKind kind = SessionKind.X11, string? capabilityError = null, bool parentDeathSignal = true)
     {
         return new LinuxStartupGate(new SessionCheckResult(kind, kind == SessionKind.Wayland ? SessionCheck.WaylandMessage : null), capabilityError, parentDeathSignal);
