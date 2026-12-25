@@ -33,6 +33,9 @@ public partial class MainWindow : Window
     private bool _closing;
     private bool _closePending;
     private bool _opened;
+    private readonly AvaloniaScreenCatalog? _screenCatalog;
+    private readonly RegionSelectionGuard _regionSelection = new();
+    private readonly string _display = string.Empty;
 
     public MainWindow()
     {
@@ -46,7 +49,8 @@ public partial class MainWindow : Window
         SavePathText.Text = AppPaths.OutputFolder;
         SavePathText.SetValue(ToolTip.TipProperty, AppPaths.OutputFolder);
 
-        var display = Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) ?? string.Empty;
+        _display = Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) ?? string.Empty;
+        _screenCatalog = new AvaloniaScreenCatalog(Screens);
         _launcher = LinuxChildProcessLauncher.Create();
         _devices = new PactlDeviceCatalog();
         var platform = new PlatformServices(
@@ -54,7 +58,7 @@ public partial class MainWindow : Window
             _devices,
             _launcher,
             new UnixSocketPipeFactory(),
-            new X11Grab(display),
+            new X11Grab(_display),
             LinuxFfmpeg.LocatorOptions);
         _audio = new AudioEngine(platform.AudioCaptures);
         _ffmpeg = new FfmpegLocator(platform.Ffmpeg);
@@ -69,7 +73,7 @@ public partial class MainWindow : Window
                 _recording,
                 _audio,
                 _devices,
-                new AvaloniaScreenCatalog(Screens),
+                _screenCatalog,
                 _ffmpeg,
                 settings,
                 firstRun,
@@ -96,14 +100,14 @@ public partial class MainWindow : Window
         _gate = new LinuxStartupGate(session, capabilityError, _launcher.UsesParentDeathSignal);
         if (_controller is not null && ffmpegPath is not null)
         {
-            _preview = new FfmpegPreview(_launcher, ffmpegPath, display, action => Dispatcher.UIThread.Post(action), ShowPreviewFrame);
+            _preview = new FfmpegPreview(_launcher, ffmpegPath, _display, action => Dispatcher.UIThread.Post(action), ShowPreviewFrame);
             _previewTimer.Tick += (_, _) => _preview.Tick();
         }
 
         if (_controller is not null)
         {
             _controller.Changed += Render;
-            SourceCycler.Changed += () => _controller.SelectSource(SourceCycler.Index);
+            SourceCycler.Changed += () => { if (_regionSelection.AllowsCommands(_closePending || _closing)) _controller.SelectSource(SourceCycler.Index); };
             VideoQualityCycler.Changed += () => _controller.SelectVideoQuality(VideoQualityCycler.Index);
             AudioQualityCycler.Changed += () => _controller.SelectAudioQuality(AudioQualityCycler.Index);
             MicCycler.Changed += () => _controller.SelectMic(MicCycler.Index);
@@ -133,8 +137,40 @@ public partial class MainWindow : Window
 
     private async void RecButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (_controller is null || !_gate.CanStart(_controller.Controls.RecEnabled)) return;
+        if (_controller is null || !_regionSelection.AllowsCommands(_closePending || _closing) || !_gate.CanStart(_controller.Controls.RecEnabled)) return;
         await _controller.StartAsync();
+    }
+
+    private bool CanSelectRegion => _controller is not null && _screenCatalog is not null &&
+        _gate.Session.Kind == SessionKind.X11 && _controller.Controls.RegionEnabled &&
+        _controller.Overlay == OverlayMode.Idle && _regionSelection.AllowsCommands(_closePending || _closing);
+
+    private async void RegionButton_Click(object? sender, RoutedEventArgs e)
+    {
+        if (!CanSelectRegion) return;
+        var operation = new RegionSelector();
+        if (!_regionSelection.TryBegin(operation)) return;
+        try
+        {
+            Render();
+            var result = await operation.SelectAsync(_screenCatalog!.Monitors, _screenCatalog.ScaleFor, _display);
+            var eligible = !_closePending && !_closing && _controller is not null &&
+                _controller.Controls.RegionEnabled && _controller.Overlay == OverlayMode.Idle && result is not null;
+            _regionSelection.ApplyIfCurrent(operation, eligible, () => _controller!.SetRegion(result!.Bounds, result.MonitorNumber));
+        }
+        catch (Exception error)
+        {
+            if (_regionSelection.Owns(operation) && !_closePending && !_closing)
+                _controller?.ReportError(error.Message);
+        }
+        finally
+        {
+            if (_regionSelection.Owns(operation))
+            {
+                _regionSelection.End(operation);
+                if (!_closePending && !_closing) Render();
+            }
+        }
     }
 
     private async void PauseButton_Click(object? sender, RoutedEventArgs e)
@@ -178,6 +214,8 @@ public partial class MainWindow : Window
         if (_closing) return;
         e.Cancel = true;
         _closePending = true;
+        var selection = _regionSelection.Invalidate();
+        selection?.Cancel();
         SyncPreview();
         var close = _controller is null || await _controller.PrepareCloseAsync();
         if (close)
@@ -188,7 +226,7 @@ public partial class MainWindow : Window
         else
         {
             _closePending = false;
-            SyncPreview();
+            Render();
         }
     }
 
@@ -196,6 +234,9 @@ public partial class MainWindow : Window
     {
         base.OnClosed(e);
         _opened = false;
+        _closePending = true;
+        var selection = _regionSelection.Invalidate();
+        selection?.Cancel();
         _meterTimer.Stop();
         _statusTimer.Stop();
         _previewTimer.Stop();
@@ -226,12 +267,13 @@ public partial class MainWindow : Window
         MicCycler.SetItems(_controller.MicNames, _controller.MicIndex);
         SpeakerCycler.SetItems(_controller.SpeakerNames, _controller.SpeakerIndex);
         var controls = _controller.Controls;
-        SourceCycler.IsEnabled = controls.SourceEnabled;
+        SourceCycler.IsEnabled = controls.SourceEnabled && _regionSelection.AllowsCommands(_closePending || _closing);
+        RegionButton.IsEnabled = CanSelectRegion;
         VideoQualityCycler.IsEnabled = controls.VideoQualityEnabled;
         AudioQualityCycler.IsEnabled = controls.AudioQualityEnabled;
         MicCycler.IsEnabled = controls.MicEnabled;
         SpeakerCycler.IsEnabled = controls.SpeakerEnabled;
-        RecButton.IsEnabled = _gate.CanStart(controls.RecEnabled);
+        RecButton.IsEnabled = _regionSelection.AllowsCommands(_closePending || _closing) && _gate.CanStart(controls.RecEnabled);
         PauseButton.IsEnabled = controls.PauseEnabled;
         PauseButton.Content = controls.PauseLabel;
         StopButton.IsEnabled = controls.StopEnabled;
@@ -279,6 +321,7 @@ public partial class MainWindow : Window
     private void DisableControls()
     {
         SourceCycler.IsEnabled = false;
+        RegionButton.IsEnabled = false;
         VideoQualityCycler.IsEnabled = false;
         AudioQualityCycler.IsEnabled = false;
         MicCycler.IsEnabled = false;

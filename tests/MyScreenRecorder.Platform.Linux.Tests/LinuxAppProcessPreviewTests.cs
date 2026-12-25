@@ -39,7 +39,8 @@ public sealed partial class LinuxAppProcessTests
             var window = await WaitForOwnWindow(process.Id);
             Assert.Equal(618, window.Height);
             var first = await WaitForPreview(process.Id, MonitorOnePreviewArguments());
-            X11Input.Click(window.X + 616, window.Y + 54);
+            await AssertOwnedWindow(window.Id, process.Id);
+            X11Input.Click(window.Id, window.X + 530, window.Y + 54);
             var second = await WaitForPreview(process.Id, MonitorTwoPreviewArguments(), first.Id);
             Assert.True(LinuxChildProcessLauncherTests.WaitGone(first.Id, TimeSpan.FromSeconds(2)), "the MON 1 preview ffmpeg survived the source change");
             Assert.True(LinuxChildProcessLauncherTests.WaitGone(first.ParentId, TimeSpan.FromSeconds(2)), "the MON 1 preview shell survived the source change");
@@ -246,21 +247,108 @@ public sealed partial class LinuxAppProcessTests
             return x11 && xtst;
         }
 
-        internal static void Click(int x, int y)
+        internal static void Click(string id, int x, int y) => ClickButton(id, x, y, 1);
+        internal static void RightClick(string id, int x, int y) => ClickButton(id, x, y, 3);
+
+        private static void ClickButton(string id, int x, int y, uint button)
         {
             var display = XOpenDisplay(null);
             Assert.NotEqual(IntPtr.Zero, display);
             try
             {
-                Assert.NotEqual(0, XTestFakeMotionEvent(display, XDefaultScreen(display), x, y, 0));
-                Assert.NotEqual(0, XTestFakeButtonEvent(display, 1, true, 0));
-                Assert.NotEqual(0, XTestFakeButtonEvent(display, 1, false, 0));
+                MoveToOwnedWindow(display, id, x, y);
+                Assert.NotEqual(0, XTestFakeButtonEvent(display, button, true, 0));
+                Assert.NotEqual(0, XTestFakeButtonEvent(display, button, false, 0));
                 XFlush(display);
             }
             finally
             {
                 XCloseDisplay(display);
             }
+        }
+
+        internal static void Drag(string id, int x1, int y1, int x2, int y2)
+        {
+            var display = XOpenDisplay(null);
+            Assert.NotEqual(IntPtr.Zero, display);
+            var pressed = false;
+            try
+            {
+                MoveToOwnedWindow(display, id, x1, y1);
+                Assert.NotEqual(0, XTestFakeButtonEvent(display, 1, true, 0));
+                pressed = true;
+                AssertPointerState(display, x1, y1, true);
+                Assert.NotEqual(0, XTestFakeMotionEvent(display, XDefaultScreen(display), x2, y2, 0));
+                AssertPointerState(display, x2, y2, true);
+                Assert.NotEqual(0, XTestFakeButtonEvent(display, 1, false, 0));
+                pressed = false;
+                AssertPointerState(display, x2, y2, false);
+            }
+            finally
+            {
+                if (pressed) { XTestFakeButtonEvent(display, 1, false, 0); XSync(display, false); }
+                XCloseDisplay(display);
+            }
+        }
+
+        private static void AssertPointerState(IntPtr display, int x, int y, bool pressed)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            (int X, int Y, bool Pressed) actual;
+            do
+            {
+                XSync(display, false);
+                Assert.NotEqual(0, XQueryPointer(display, XDefaultRootWindow(display), out _, out _,
+                    out var actualX, out var actualY, out _, out _, out var mask));
+                actual = (actualX, actualY, (mask & (1u << 8)) != 0);
+                if (actual == (x, y, pressed)) return;
+                System.Threading.Thread.Sleep(1);
+            } while (DateTime.UtcNow < deadline);
+            Assert.Equal((x, y, pressed), actual);
+        }
+
+        internal static string FocusedWindow()
+        {
+            var display = XOpenDisplay(null);
+            Assert.NotEqual(IntPtr.Zero, display);
+            try
+            {
+                XGetInputFocus(display, out var focus, out _);
+                return "0x" + focus.ToString("x", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            finally { XCloseDisplay(display); }
+        }
+
+        internal static void Escape(string expectedId)
+        {
+            var display = XOpenDisplay(null);
+            Assert.NotEqual(IntPtr.Zero, display);
+            try
+            {
+                XGetInputFocus(display, out var focus, out _);
+                Assert.Equal(Convert.ToUInt64(expectedId[2..], 16), focus);
+                var keycode = XKeysymToKeycode(display, 0xff1b);
+                Assert.NotEqual(0, keycode);
+                Assert.NotEqual(0, XTestFakeKeyEvent(display, keycode, true, 0));
+                Assert.NotEqual(0, XTestFakeKeyEvent(display, keycode, false, 0));
+                XFlush(display);
+            }
+            finally { XCloseDisplay(display); }
+        }
+
+        private static void MoveToOwnedWindow(IntPtr display, string id, int x, int y)
+        {
+            Assert.NotEqual(0, XTestFakeMotionEvent(display, XDefaultScreen(display), x, y, 0));
+            XSync(display, false);
+            var expected = Convert.ToUInt64(id[2..], 16);
+            var window = XDefaultRootWindow(display);
+            var found = false;
+            while (window != 0 && XQueryPointer(display, window, out _, out var child, out _, out _, out _, out _, out _) != 0)
+            {
+                if (window == expected) { found = true; break; }
+                window = child;
+            }
+            Assert.True(found, "the pointer target is not the expected owned window");
         }
 
         internal static void Iconify(string id)
@@ -280,6 +368,24 @@ public sealed partial class LinuxAppProcessTests
 
         [DllImport("libX11.so.6")]
         private static extern IntPtr XOpenDisplay(string? name);
+
+        [DllImport("libX11.so.6")]
+        private static extern int XGetInputFocus(IntPtr display, out ulong focus, out int revertTo);
+
+        [DllImport("libX11.so.6")]
+        private static extern byte XKeysymToKeycode(IntPtr display, ulong keysym);
+
+        [DllImport("libXtst.so.6")]
+        private static extern int XTestFakeKeyEvent(IntPtr display, uint keycode, bool isPress, ulong delay);
+
+        [DllImport("libX11.so.6")]
+        private static extern ulong XDefaultRootWindow(IntPtr display);
+
+        [DllImport("libX11.so.6")]
+        private static extern int XQueryPointer(IntPtr display, ulong window, out ulong root, out ulong child, out int rootX, out int rootY, out int winX, out int winY, out uint mask);
+
+        [DllImport("libX11.so.6")]
+        private static extern int XSync(IntPtr display, bool discard);
 
         [DllImport("libX11.so.6")]
         private static extern int XDefaultScreen(IntPtr display);
