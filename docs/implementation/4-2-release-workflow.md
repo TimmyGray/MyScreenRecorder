@@ -1,6 +1,6 @@
 # Story 4.2: Release workflow for both OS
 
-Status: in-progress
+Status: review
 
 ## Story
 
@@ -39,11 +39,11 @@ so that I can get the right recorder without finding a separate build or guessin
 - [x] Task 3 — Update the release instructions (AC: 1, 2)
   - [x] In `README.md`, replace the Windows-only release directions with both download names, the stable vs RC distinction and how to find the test EXE. Keep the Linux extraction instructions and the Windows launch prerequisites.
   - [x] In `CLAUDE.md` under Commands and in `docs/planning/linux-build-architecture.md` §5.13, describe the implemented triggers, jobs, files, release gate and recovery limits.
-- [ ] Task 4 — Verify the workflow and record acceptance (AC: 1, 2)
+- [x] Task 4 — Verify the workflow and record acceptance (AC: 1, 2)
   - [x] Exercise the local checks below against `.github/workflows/release.yml` and record the results.
-  - [ ] Record the missing-artifact and successful pair runs in this story’s Dev Agent Record.
-  - [ ] Collect the Windows result on the released asset. Record the deferred check in `docs/implementation/2-3-ffmpeg-on-linux.md` and update its comment in `docs/implementation/sprint-status.yaml` only after that result. Keep the original waiver as history.
-  - [ ] Walk the epic’s §3 checklist and keep this story and `docs/implementation/sprint-status.yaml` in sync.
+  - [x] Record the missing-artifact and successful pair runs in this story’s Dev Agent Record.
+  - [x] Collect the Windows result on the released asset. Record the deferred check in `docs/implementation/2-3-ffmpeg-on-linux.md` and update its comment in `docs/implementation/sprint-status.yaml` only after that result. Keep the original waiver as history.
+  - [x] Walk the epic’s §3 checklist and keep this story and `docs/implementation/sprint-status.yaml` in sync.
 
 ## Dev Notes
 
@@ -157,7 +157,7 @@ Apply §3 of the epic. Keep the local build free of new warnings and the non-int
 
 ### Previous Story Intelligence
 
-- Story 4-1 verified names, modes and file bytes, rejected a bad FFmpeg checksum and fixed stale preview frames. Its offline checks cover packaging. Release acceptance must still prove that GitHub served the correct pair.
+- Story 4-1 verified names, modes and file bytes, rejected a bad FFmpeg checksum and fixed stale preview frames. Its offline checks cover packaging. The GitHub checks below cover delivery of the pair.
 - PR #14 merged into `main` on 2026-12-28. The default microphone timing case also failed on its base. Keep that issue separate from the headless build and retain the existing audio thresholds.
 - Epic 2 deferred Windows verification of the shared ffmpeg locator. Use the AC2 report for that follow-up and retain the original date of the waiver.
 
@@ -178,7 +178,7 @@ No new release service, installer, alternate packaging path, permanent failure s
 
 ## Dev Agent Record
 
-Baseline `7381075d4075da7fde9375d5d1d8d886e976aacf` on `timmy/linux-4-2-release-workflow`. Local implementation and verification complete. Pending the two hosted runs and W1–W9 on the resulting Windows download.
+Baseline `7381075d4075da7fde9375d5d1d8d886e976aacf` on `timmy/linux-4-2-release-workflow`. Local verification and both GitHub scenarios are complete. The user confirmed W1–W9 on the Windows release asset.
 
 ### Agent Model Used
 
@@ -218,13 +218,52 @@ publish preservation and symlink checks passed
 - [x] [Review][Patch] Publishing by tag could select a replacement draft after the last check. The original CLI published ID 13 with one file after checking ID 12. The approved ID-based PATCH received 404 for ID 12 in the same scenario. ID 13 stayed a draft.
 - [x] [Review][Patch] A failed Linux hash command inside `echo` produced an empty output and a successful step. A separate assignment now stops the job before upload. The failing-command control and both real local files passed on retest.
 - [x] [Review][Patch] Strengthened the disposable checks for each platform's file guards, attempt and permission settings, changed draft fields and an ambiguous publication response. Guard removals were tested in isolated copies.
-- [ ] [Review][Verify] The local fixtures cannot prove hosted artifact transfer, public visibility, Latest selection or Windows runtime behavior. Record those results below before closing the story.
+- [x] [Review][Verify] Checked hosted artifact transfer, public visibility and Latest selection on GitHub. Windows runtime verification is tracked separately under AC2.
+
+#### Agile QA · 2026-12-28
+
+**PASS.** No findings detected in correctness, regressions, architecture, edge cases or test coverage for the agreed scope. Reviewed `381eea2` against `7381075`. The control commit `0896540` removes only the Linux upload step.
+
+- Rechecked both existing Actions runs and their job logs. Downloaded the `rc.2` files separately from Actions and Releases. Both pairs matched byte for byte with `cmp`. The published SHA-256 values matched the job outputs. The archive had the expected contents and permissions.
+- Ran the release step with a recording CLI stand-in and the real `gh` client against local HTTPS fixtures. A pre-existing draft on the second page blocked creation. An interrupted upload left the draft unpublished. A replacement draft did not receive the publication request. An ambiguous response did not trigger a second write.
+- Verified stable release parameters locally. Only the RC scenarios ran on GitHub. The workflow checks used disposable fixtures as specified in this story.
+
+### GitHub acceptance — 2026-12-28
+
+The user approved both tag pushes in order in `TimmyGray/MyScreenRecorder`. Before each push the corresponding tag was absent and the authenticated release listing contained no matching draft or public release. The stable Latest was [v1.1.0](https://github.com/TimmyGray/MyScreenRecorder/releases/tag/v1.1.0), ID `417708516`, before and after each run.
+
+| Tag and commit | Actions run | Observed outcome |
+|---|---|---|
+| `v1.2.0-rc.1` · [`0896540f716d680d650169d8891793d7a8d663c9`](https://github.com/TimmyGray/MyScreenRecorder/commit/0896540f716d680d650169d8891793d7a8d663c9) | [52323358676, attempt 1](https://github.com/TimmyGray/MyScreenRecorder/actions/runs/52323358676/attempts/1) | Expected failure. Both builds passed. The [release job](https://github.com/TimmyGray/MyScreenRecorder/actions/runs/52323358676/job/161824476652) downloaded `windows-1` and failed with `Artifact not found for name: linux-1`. The publication step was skipped. No draft or release appeared for this tag. |
+| `v1.2.0-rc.2` · [`381eea2311c0aae4933b2c1e1a4bf6a7f3be88ef`](https://github.com/TimmyGray/MyScreenRecorder/commit/381eea2311c0aae4933b2c1e1a4bf6a7f3be88ef) | [52323921572, attempt 1](https://github.com/TimmyGray/MyScreenRecorder/actions/runs/52323921572/attempts/1) | Both builds and both downloads passed. The [release job](https://github.com/TimmyGray/MyScreenRecorder/actions/runs/52323921572/job/161826431009) published draft ID `501057757` as a [public pre-release](https://github.com/TimmyGray/MyScreenRecorder/releases/tag/v1.2.0-rc.2) with the tag as title, generated notes and exactly the two assets below. |
+
+Both downloads from the published release matched their producing jobs' SHA-256 values.
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `MyScreenRecorder.exe` | 109915891 | `28f0e6653f60132acd9f315f6363c516fc8f015da7152e45b5b7b64f6188f41e` |
+| `MyScreenRecorder-linux-x64.tar.gz` | 109547434 | `50166f0af1b20eb97f89c78ef658d1f31756a50bfe387fbb641c9be33002f44b` |
+
+The tar contained only `MyScreenRecorder` and `ffmpeg` (0755), plus `README.md` and `LICENSE-ffmpeg.txt` (0644). The archived README matched the tagged checkout byte for byte.
 
 ### Completion Notes List
 
-- **AC1** — Local verification passed. The missing-Linux-artifact run and the successful RC run, published file hashes and before/after Latest IDs remain pending.
-- **AC2** — Awaiting the user's W1–W9 result for the released EXE. The 2-3 waiver remains in place.
-- **Epic §3** — Items 1 and 7 depend on the acceptance above. Items 2–4 passed locally. This workflow-only change has no Linux UI or platform-code changes requiring integration tests. Item 5 found no added source comments under D7. Item 6 covers the download, retry and release instructions. Item 8 has no assigned Linux smoke. Item 9 requires explicit approval for each Git operation. The user authorized the local candidate and the separate missing-upload test commit.
+- **AC1** — Passed locally and on GitHub. The missing artifact blocked publication and the complete pair reached the pre-release.
+- **AC2** — On 2026-12-28 the user confirmed [W1–W9](../planning/epics-linux-build.md#4-windows-smoke-checklist-run-by-the-user) passed on Windows using the [EXE from v1.2.0-rc.2](https://github.com/TimmyGray/MyScreenRecorder/releases/download/v1.2.0-rc.2/MyScreenRecorder.exe). This closes the deferred Windows check from [story 2-3](2-3-ffmpeg-on-linux.md#debug-log-references). The hash above is from the independently downloaded release file.
+
+#### Epic §3 checklist
+
+| Item | Result |
+|---|---|
+| 1. Acceptance criteria | AC1 and AC2 passed as recorded above. |
+| 2. Build | The Debug solution build passed without warnings. Both hosted builds also passed on each tag. |
+| 3. Tests | The solution suite excluding Integration passed. This workflow-only change does not require the Linux desktop suite. |
+| 4. Failure controls | Isolated copies with altered job dependencies, file, tag, digest, draft ID or asset checks failed the corresponding controls. |
+| 5. D7 | No new source comments to review. |
+| 6. Documentation | Updated the release instructions in README, CLAUDE and architecture §5.13. |
+| 7. Windows | User confirmed W1–W9 on the published RC executable. |
+| 8. Linux | No Linux desktop smoke is assigned to this story. Both packaging checks and the archive inspection passed. |
+| 9. Git | The user authorized both local commits and the two sequential tag pushes. QA created no commits, tags or releases. |
 
 ### File List
 
@@ -232,12 +271,15 @@ publish preservation and symlink checks passed
 - `README.md` (UPDATED — download, RC and retry instructions)
 - `CLAUDE.md` (UPDATED — release commands and failure behavior)
 - `docs/planning/linux-build-architecture.md` (UPDATED — §5.13 release and recovery contract)
+- `docs/implementation/2-3-ffmpeg-on-linux.md` (UPDATED — record the deferred Windows result)
 - `docs/implementation/4-1-build-sh-and-tarball.md` (UPDATED — record the merged prerequisite)
 - `docs/implementation/4-2-release-workflow.md` (CREATED)
-- `docs/implementation/sprint-status.yaml` (UPDATED — close 4-1 and track 4-2)
+- `docs/implementation/sprint-status.yaml` (UPDATED — record the 2-3 follow-up, close 4-1 and track 4-2)
 
 ## Change Log
 
-- 2026-12-28 — Implemented the two-platform workflow, changed publication to the verified release ID with user approval and recorded local verification. Hosted acceptance remains open.
+- 2026-12-28 — Agile QA passed. Recorded the user’s Windows report and moved 4-2 to `review`.
+- 2026-12-28 — Verified the missing-artifact case and the public RC pair on GitHub. Recorded the hashes for the Windows follow-up.
+- 2026-12-28 — Implemented the two-platform workflow, changed publication to the verified release ID with user approval and recorded local verification.
 - 2026-12-28 — Started implementation from the reviewed 4-2 plan. Real tag runs and Windows acceptance remain pending.
 - 2026-12-28 — Prepared 4-2 from `7381075`. AC1 distinguishes a missing artifact from a failed build and records the user’s RC and Latest policy. AC2 makes D4 and the deferred 2-3 check explicit.
