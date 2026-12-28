@@ -82,6 +82,7 @@
             <Button x:Name="CancelButton" Grid.Column="3" Content="X CANCEL" Margin="3,0,0,0" Click="CancelButton_Click" />
         </Grid>
 
+        <TextBlock x:Name="OverlayStatusText" IsVisible="False" TextWrapping="Wrap" LineHeight="16" Foreground="{StaticResource YellowBrush}" />
         <TextBlock x:Name="SetprivStatusText" TextWrapping="Wrap" LineHeight="16" Foreground="{StaticResource YellowBrush}"
                    IsVisible="False" Margin="0,0,0,6" />
         <TextBlock x:Name="StatusText" Text="READY" TextWrapping="Wrap" LineHeight="16" Margin="0,0,0,8" />

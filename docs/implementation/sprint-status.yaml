@@ -1,4 +1,4 @@
-# generated: 2026-10-29   last_updated: 2026-12-25
+# generated: 2026-10-29   last_updated: 2026-12-28
 project: MyScreenRecorder
 story_location: docs/implementation
 planning: docs/planning/epics-linux-build.md
@@ -18,8 +18,8 @@ development_status:
   epic-3: in-progress
   3-1-linux-main-window: done                     # Linux UI; PR #10 merged 2026-12-04; Linux smoke L1–L10 passed (user); needs 1-4, 2-2, 2-3, 2-4
   3-2-live-preview: done                          # Linux UI; L11 passed (user attestation) 2026-12-15; implementation verified 2026-12-14; needs 3-1; PR #11 merged 2026-12-15
-  3-3-region-selector: review                     # Linux UI; QA-1 retest and corrected-build L12 passed 2026-12-25; needs 3-1
-  3-4-x11-overlays: backlog                       # Linux UI; needs 3-1, 3-3
+  3-3-region-selector: done                       # Linux UI; QA-1 retest and corrected-build L12 passed 2026-12-25; PR #12 merged 2026-12-28; needs 3-1
+  3-4-x11-overlays: review                        # Linux UI; QA-1 retest and corrected-build L13 passed 2026-12-28; needs 3-1, 3-3
   epic-3-retrospective: optional
   epic-4: backlog
   4-1-build-sh-and-tarball: backlog               # Build; needs 3-1
