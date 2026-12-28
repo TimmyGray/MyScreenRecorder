@@ -378,12 +378,15 @@ public partial class MainWindow : Window
             PreviewImage.Source = _previewBitmap;
         }
 
-        using var locked = _previewBitmap.Lock();
-        var rowBytes = spec.Width * 4;
-        for (var y = 0; y < spec.Height; y++)
+        using (var locked = _previewBitmap.Lock())
         {
-            Marshal.Copy(bytes, y * rowBytes, IntPtr.Add(locked.Address, y * locked.RowBytes), rowBytes);
+            var rowBytes = spec.Width * 4;
+            for (var y = 0; y < spec.Height; y++)
+            {
+                Marshal.Copy(bytes, y * rowBytes, IntPtr.Add(locked.Address, y * locked.RowBytes), rowBytes);
+            }
         }
+        PreviewImage.InvalidateVisual();
     }
 
     private void DisableControls()

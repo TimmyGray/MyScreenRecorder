@@ -34,16 +34,39 @@ public sealed partial class LinuxAppProcessTests
         using var process = Process.Start(start)!;
         var stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
         var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+        IntPtr display = IntPtr.Zero;
+        ulong markerOne = 0, markerTwo = 0;
         try
         {
+            display = OverlayXOpenDisplay(null);
+            Assert.NotEqual(IntPtr.Zero, display);
+            var root = OverlayXDefaultRootWindow(display);
+            markerOne = OverlayXCreateSimpleWindow(display, root, 1436, 232, 200, 200, 0, 0, 0xff0000);
+            markerTwo = OverlayXCreateSimpleWindow(display, root, 3868, 188, 200, 200, 0, 0, 0x00ff00);
+            var attributes = new OverlayAttributes { OverrideRedirect = 1 };
+            OverlayXChangeWindowAttributes(display, markerOne, (nuint)(1 << 9), ref attributes);
+            OverlayXChangeWindowAttributes(display, markerTwo, (nuint)(1 << 9), ref attributes);
+            OverlayXMapRaised(display, markerOne);
+            OverlayXMapRaised(display, markerTwo);
+            OverlayXSync(display, false);
             var window = await WaitForOwnWindow(process.Id);
             Assert.Equal(618, window.Height);
             var first = await WaitForPreview(process.Id, MonitorOnePreviewArguments());
+            await WaitForPreviewPixel(display, window.Id, 0xff0000);
             await AssertOwnedWindow(window.Id, process.Id);
             X11Input.Click(window.Id, window.X + 530, window.Y + 54);
             var second = await WaitForPreview(process.Id, MonitorTwoPreviewArguments(), first.Id);
+            await WaitForPreviewPixel(display, window.Id, 0x00ff00);
             Assert.True(LinuxChildProcessLauncherTests.WaitGone(first.Id, TimeSpan.FromSeconds(2)), "the MON 1 preview ffmpeg survived the source change");
             Assert.True(LinuxChildProcessLauncherTests.WaitGone(first.ParentId, TimeSpan.FromSeconds(2)), "the MON 1 preview shell survived the source change");
+
+            OverlayXDestroyWindow(display, markerTwo);
+            markerTwo = OverlayXCreateSimpleWindow(display, root, 3868, 188, 200, 200, 0, 0, 0x0000ff);
+            OverlayXChangeWindowAttributes(display, markerTwo, (nuint)(1 << 9), ref attributes);
+            OverlayXMapRaised(display, markerTwo);
+            OverlayXSync(display, false);
+            await WaitForPreviewPixel(display, window.Id, 0x0000ff);
+            Assert.Equal(second.Id, Assert.Single(PreviewProcesses(process.Id)).Id);
 
             X11Input.Iconify(window.Id);
             await WaitForWmState(window.Id, "Iconic");
@@ -71,8 +94,28 @@ public sealed partial class LinuxAppProcessTests
                 process.Kill(entireProcessTree: true);
                 process.WaitForExit();
             }
+            if (markerOne != 0) OverlayXDestroyWindow(display, markerOne);
+            if (markerTwo != 0) OverlayXDestroyWindow(display, markerTwo);
+            if (display != IntPtr.Zero) OverlayXCloseDisplay(display);
             home.Delete(recursive: true);
         }
+    }
+
+    private static async Task WaitForPreviewPixel(IntPtr display, string windowId, ulong expected)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        ulong actual = 0;
+        do
+        {
+            OverlayXSync(display, false);
+            var image = OverlayXGetImage(display, Convert.ToUInt64(windowId[2..], 16), 461, 117, 1, 1, ulong.MaxValue, 2);
+            Assert.NotEqual(IntPtr.Zero, image);
+            try { actual = OverlayXGetPixel(image, 0, 0) & 0xffffff; }
+            finally { OverlayXDestroyImage(image); }
+            if (actual == expected) return;
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        } while (DateTime.UtcNow < deadline);
+        Assert.Equal(expected, actual);
     }
 
     [Fact]
