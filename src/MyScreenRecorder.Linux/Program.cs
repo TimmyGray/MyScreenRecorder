@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Avalonia;
 using MyScreenRecorder.Platform.Linux;
 
@@ -10,19 +11,41 @@ internal static class Program
     public static int Main(string[] args)
     {
         var session = SessionCheck.Evaluate(SessionCheck.ReadProcessEnvironment());
+        return Run(session, args, () => LinuxInstanceLock.Acquire(), StartAvalonia, Console.Error);
+    }
+
+    internal static int Run(SessionCheckResult session, string[] args, Func<IDisposable> acquire, Func<SessionCheckResult, string[], int> start, TextWriter errorOutput)
+    {
         if (session.Kind == SessionKind.NoDisplay)
         {
-            Console.Error.WriteLine(session.Message);
+            errorOutput.WriteLine(session.Message);
             return 1;
         }
 
+        IDisposable instanceLock;
         try
         {
-            return StartAvalonia(session, args);
+            instanceLock = acquire();
+        }
+        catch (LinuxInstanceOccupiedException)
+        {
+            errorOutput.WriteLine("ERROR: MyScreenRecorder instance lock is already in use.");
+            return 1;
+        }
+        catch (Exception error)
+        {
+            errorOutput.WriteLine("ERROR: Could not acquire MyScreenRecorder instance lock: " + error.Message);
+            return 1;
+        }
+
+        using (instanceLock)
+        try
+        {
+            return start(session, args);
         }
         catch (Exception error) when (error.Message == "XOpenDisplay failed")
         {
-            Console.Error.WriteLine("ERROR: Could not open DISPLAY '" + Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) + "'. MyScreenRecorder needs a reachable Xorg (X11) session.");
+            errorOutput.WriteLine("ERROR: Could not open DISPLAY '" + Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) + "'. MyScreenRecorder needs a reachable Xorg (X11) session.");
             return 1;
         }
     }

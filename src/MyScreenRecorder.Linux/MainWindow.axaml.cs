@@ -1,12 +1,14 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Rendering.Composition;
 using Avalonia.Threading;
 using MyScreenRecorder.Audio;
 using MyScreenRecorder.Controller;
@@ -36,11 +38,16 @@ public partial class MainWindow : Window
     private readonly AvaloniaScreenCatalog? _screenCatalog;
     private readonly RegionSelectionGuard _regionSelection = new();
     private readonly string _display = string.Empty;
+    private readonly LinuxOverlayManager? _overlays;
+    private bool _overlayUnavailable;
+    private bool _uiReady;
+    private readonly PreviewStartTransition _previewStart = new();
 
     public MainWindow()
     {
         InitializeComponent();
         _gate = new LinuxStartupGate(new SessionCheckResult(SessionKind.X11, null), null, true);
+        _uiReady = true;
     }
 
     public MainWindow(SessionCheckResult session) : this()
@@ -101,13 +108,19 @@ public partial class MainWindow : Window
         if (_controller is not null && ffmpegPath is not null)
         {
             _preview = new FfmpegPreview(_launcher, ffmpegPath, _display, action => Dispatcher.UIThread.Post(action), ShowPreviewFrame);
-            _previewTimer.Tick += (_, _) => _preview.Tick();
+            _previewTimer.Tick += (_, _) => { if (!_previewStart.Pending) _preview.Tick(); };
+        }
+
+        if (_controller is not null && session.Kind == SessionKind.X11)
+        {
+            try { _overlays = new LinuxOverlayManager(new LinuxOverlayRenderer(_display)); }
+            catch { _overlayUnavailable = true; }
         }
 
         if (_controller is not null)
         {
             _controller.Changed += Render;
-            SourceCycler.Changed += () => { if (_regionSelection.AllowsCommands(_closePending || _closing)) _controller.SelectSource(SourceCycler.Index); };
+            SourceCycler.Changed += () => { if (!_previewStart.Pending && _regionSelection.AllowsCommands(_closePending || _closing)) _controller.SelectSource(SourceCycler.Index); };
             VideoQualityCycler.Changed += () => _controller.SelectVideoQuality(VideoQualityCycler.Index);
             AudioQualityCycler.Changed += () => _controller.SelectAudioQuality(AudioQualityCycler.Index);
             MicCycler.Changed += () => _controller.SelectMic(MicCycler.Index);
@@ -126,24 +139,68 @@ public partial class MainWindow : Window
         base.OnOpened(e);
         _opened = true;
         _previewTimer.Start();
-        SyncPreview();
+        Render();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == WindowStateProperty) SyncPreview();
+        if (_uiReady && change.Property == WindowStateProperty)
+        {
+            if (WindowState == WindowState.Minimized) _previewStart.Invalidate();
+            Render();
+        }
     }
 
     private async void RecButton_Click(object? sender, RoutedEventArgs e)
     {
-        if (_controller is null || !_regionSelection.AllowsCommands(_closePending || _closing) || !_gate.CanStart(_controller.Controls.RecEnabled)) return;
-        await _controller.StartAsync();
+        if (_controller is null) return;
+        var target = _controller.Target;
+        try
+        {
+            await _previewStart.RunAsync(
+                () => _opened && !_closePending && !_closing && WindowState != WindowState.Minimized &&
+                    _regionSelection.Current is null && ReferenceEquals(target, _controller.Target) &&
+                    CanStartRecording(_gate, _regionSelection.AllowsCommands(_closePending || _closing), _controller.Controls.RecEnabled),
+                () => _overlays?.PrepareStart() ?? true,
+                ClearPreviewForRecording, WaitForPreviewClearRenderedAsync, _controller.StartAsync, RefreshPreviewStart);
+        }
+        catch (Exception error)
+        {
+            if (!_closing && !_closePending) _controller.ReportError(error.Message);
+        }
+    }
+
+    internal static bool CanStartRecording(LinuxStartupGate gate, bool commandsAllowed, bool controllerCanStart) =>
+        commandsAllowed && gate.CanStart(controllerCanStart);
+
+    private void RefreshPreviewStart()
+    {
+        if (_opened && !_closePending && !_closing) Render();
+    }
+
+    private bool ClearPreviewForRecording()
+    {
+        _preview?.Update(_controller?.Target, false);
+        bool hadFrame = PreviewImage.Source is not null;
+        PreviewImage.Source = null;
+        _previewBitmap?.Dispose();
+        _previewBitmap = null;
+        return hadFrame;
+    }
+
+    private async Task WaitForPreviewClearRenderedAsync()
+    {
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+        var visual = ElementComposition.GetElementVisual(PreviewImage)
+            ?? throw new InvalidOperationException("Could not confirm preview clearing.");
+        var batch = visual.Compositor.RequestCompositionBatchCommitAsync();
+        await Dispatcher.UIThread.AwaitWithPriority(batch.Rendered, DispatcherPriority.Normal);
     }
 
     private bool CanSelectRegion => _controller is not null && _screenCatalog is not null &&
         _gate.Session.Kind == SessionKind.X11 && _controller.Controls.RegionEnabled &&
-        _controller.Overlay == OverlayMode.Idle && _regionSelection.AllowsCommands(_closePending || _closing);
+        _controller.Overlay == OverlayMode.Idle && !_previewStart.Pending && _regionSelection.AllowsCommands(_closePending || _closing);
 
     private async void RegionButton_Click(object? sender, RoutedEventArgs e)
     {
@@ -214,9 +271,10 @@ public partial class MainWindow : Window
         if (_closing) return;
         e.Cancel = true;
         _closePending = true;
+        _previewStart.Invalidate();
         var selection = _regionSelection.Invalidate();
         selection?.Cancel();
-        SyncPreview();
+        Render();
         var close = _controller is null || await _controller.PrepareCloseAsync();
         if (close)
         {
@@ -235,11 +293,13 @@ public partial class MainWindow : Window
         base.OnClosed(e);
         _opened = false;
         _closePending = true;
+        _previewStart.Invalidate();
         var selection = _regionSelection.Invalidate();
         selection?.Cancel();
         _meterTimer.Stop();
         _statusTimer.Stop();
         _previewTimer.Stop();
+        _overlays?.Dispose();
         _preview?.Dispose();
         PreviewImage.Source = null;
         _previewBitmap?.Dispose();
@@ -251,6 +311,13 @@ public partial class MainWindow : Window
 
     private void Render()
     {
+        if (_controller is not null && _recording is not null && _screenCatalog is not null)
+            _overlays?.Update(_opened && !_closePending && !_closing && !_previewStart.Pending && _regionSelection.Current is null && WindowState != WindowState.Minimized,
+                _recording.State, _controller.Overlay, _controller.Target, _screenCatalog.Monitors);
+        var overlayUnsafe = _overlays?.Unsafe == true;
+        OverlayStatusText.Text = overlayUnsafe ? "ERROR: Could not hide X11 overlays" : "WARNING: X11 overlays unavailable";
+        OverlayStatusText.Foreground = (IBrush)Avalonia.Application.Current!.Resources[overlayUnsafe ? "RedBrush" : "YellowBrush"]!;
+        OverlayStatusText.IsVisible = overlayUnsafe || _overlayUnavailable || _overlays?.Unavailable == true;
         SetprivStatusText.Text = _gate.SetprivWarning;
         SetprivStatusText.IsVisible = _gate.SetprivWarning is not null;
         if (_controller is null)
@@ -267,13 +334,13 @@ public partial class MainWindow : Window
         MicCycler.SetItems(_controller.MicNames, _controller.MicIndex);
         SpeakerCycler.SetItems(_controller.SpeakerNames, _controller.SpeakerIndex);
         var controls = _controller.Controls;
-        SourceCycler.IsEnabled = controls.SourceEnabled && _regionSelection.AllowsCommands(_closePending || _closing);
+        SourceCycler.IsEnabled = controls.SourceEnabled && !_previewStart.Pending && _regionSelection.AllowsCommands(_closePending || _closing);
         RegionButton.IsEnabled = CanSelectRegion;
         VideoQualityCycler.IsEnabled = controls.VideoQualityEnabled;
         AudioQualityCycler.IsEnabled = controls.AudioQualityEnabled;
         MicCycler.IsEnabled = controls.MicEnabled;
         SpeakerCycler.IsEnabled = controls.SpeakerEnabled;
-        RecButton.IsEnabled = _regionSelection.AllowsCommands(_closePending || _closing) && _gate.CanStart(controls.RecEnabled);
+        RecButton.IsEnabled = !_previewStart.Pending && _regionSelection.AllowsCommands(_closePending || _closing) && _gate.CanStart(controls.RecEnabled) && !overlayUnsafe;
         PauseButton.IsEnabled = controls.PauseEnabled;
         PauseButton.Content = controls.PauseLabel;
         StopButton.IsEnabled = controls.StopEnabled;
@@ -293,11 +360,12 @@ public partial class MainWindow : Window
     {
         _preview?.Update(
             _controller?.Target,
-            _opened && !_closePending && WindowState != WindowState.Minimized && _gate.CanPreview);
+            _opened && !_closePending && !_previewStart.Pending && WindowState != WindowState.Minimized && _gate.CanPreview);
     }
 
     private void ShowPreviewFrame(PreviewSpec spec, byte[] bytes)
     {
+        if (_previewStart.Pending || !_opened || _closePending || _closing) return;
         if (_previewBitmap is null || _previewBitmap.PixelSize.Width != spec.Width || _previewBitmap.PixelSize.Height != spec.Height)
         {
             PreviewImage.Source = null;

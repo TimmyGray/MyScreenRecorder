@@ -1,6 +1,6 @@
 # Story 3.3: Region selector
 
-Status: review
+Status: done
 
 ## Story
 
@@ -322,6 +322,7 @@ The open-window scale transition, dispatcher races, capture loss and video-conte
 
 ## Change Log
 
+- 2026-12-28 — [PR #12](https://github.com/TimmyGray/MyScreenRecorder/pull/12) merged into `main` as `c36f585` after review and the corrected-build L12 confirmation. The Debug build and non-integration tests passed. The full Linux suite passed on repeat. The default webcam microphone exceeded the first-data threshold on both `c53a364` and the previous `main` at `e244983` in isolated checks.
 - 2026-12-25 — Fixed QA-1, verified mixed-scale placement and recording, and returned 3-3 to `review` after the Agile QA retest.
 - 2026-12-25 — Implemented the Linux REGION control, per-monitor selection, operation guards and coverage. Recorded the local and user L12 results and moved the story to `review`.
 - 2026-12-25 — Prepared story 3-3 for development. Expanded FR1/L12 with the WPF drag threshold, clipping, cancellation, preview and settings outcomes. Specified a crop below the quality cap to distinguish source size from encoder scaling. Added the placement evidence and checks for re-entry, owner close and P3.
