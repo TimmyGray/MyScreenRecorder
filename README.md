@@ -1,12 +1,12 @@
 # MyScreenRecorder
 
-Small Windows screen recorder: screen + microphone + speaker (WASAPI loopback) in one file.
+Record your screen, microphone and speaker audio in one file on Windows or Linux.
 
-## Download
+## Windows download
 
-Grab `MyScreenRecorder.exe` from the latest [GitHub Release](../../releases/latest) and double-click it. Requires 64-bit Windows 10 version 2004 or newer. The exe is unsigned, so SmartScreen may ask you to click *More info* then *Run anyway*.
+Grab `MyScreenRecorder.exe` from the latest [GitHub Release](https://github.com/TimmyGray/MyScreenRecorder/releases/latest) and double-click it. Requires 64-bit Windows 10 version 2004 or newer. The exe is unsigned, so SmartScreen may ask you to click *More info* then *Run anyway*.
 
-## Releasing
+## Windows releasing
 
 Push a version tag; the `release` workflow builds the exe and attaches it to a new GitHub Release:
 
@@ -15,7 +15,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-## Build
+## Windows build
 
 Requires the .NET 10 SDK. Run:
 
@@ -25,18 +25,44 @@ Requires the .NET 10 SDK. Run:
 
 This downloads ffmpeg and the pixel font into `tools/` and `src/MyScreenRecorder/Assets/`, then publishes a single self-contained `dist\MyScreenRecorder.exe` (ffmpeg is embedded; no installer, no prerequisites).
 
-## Run
+## Controls
 
-Double-click `dist\MyScreenRecorder.exe`.
+On Windows, double-click `dist\MyScreenRecorder.exe`.
 
 - SOURCE: one monitor, ALL monitors, or a drawn REGION
 - MIC / SPEAKER: pick a device or NONE; both are mixed into the recording
 - QUALITY: video 480P / 720P / 1080P (never upscaled), audio AAC 128K / AAC 256K / WAV
 - REC / PAUSE / STOP / CANCEL: pause and resume any number of times into one output file; CANCEL discards the recording after a confirmation
 
-## Where files go
+## Windows files
 
 - Recordings: `%USERPROFILE%\Videos\MyScreenRecorder\REC_yyyy-MM-dd_HH-mm-ss.mp4` (`.mkv` for WAV audio)
 - In-progress segments: `%USERPROFILE%\Videos\MyScreenRecorder\.parts\<timestamp>\` (crash-tolerant MKV chunks, merged and deleted on STOP)
 - Settings: `%APPDATA%\MyScreenRecorder\settings.json`
 - Extracted ffmpeg: `%LOCALAPPDATA%\MyScreenRecorder\`
+
+## Linux build and run
+
+If you already have the archive, extract it into an empty directory, keep `ffmpeg` beside `MyScreenRecorder` and run `./MyScreenRecorder` from there. The archive includes the .NET runtime.
+
+To build from source on x86-64 Linux, use the .NET 10 SDK, Bash, curl, GNU tar with xz and gzip, coreutils (including `sha256sum`), `cmp` from diffutils, util-linux `setpriv` with `--pdeathsig`, and `/bin/sh`. Each build downloads FFmpeg and verifies its SHA-256 before extraction. A clean build also needs NuGet access. The script downloads the font only if the local copy is missing.
+
+```bash
+./build.sh
+package_dir=$(mktemp -d)
+tar -xzf dist/MyScreenRecorder-linux-x64.tar.gz -C "$package_dir"
+cd "$package_dir"
+./MyScreenRecorder
+```
+
+### Linux requirements
+
+- **Desktop** — x86-64 Linux with glibc 2.28 or newer, Xorg/X11, libX11, libxcb and fontconfig. Wayland sessions are unsupported. Without `DISPLAY` the application exits with an error. Only one instance can run per effective user in a Linux network namespace.
+- **Recording and live preview** — `setpriv` with `--pdeathsig` and `/bin/sh`.
+- **Monitor numbers and REGION borders** — libXext and SHAPE input support 1.1 or later. If indicators are unavailable and the app confirms they are gone, it warns you and keeps recording available when the other requirements are met. If removal is uncertain, it blocks starting a recording.
+- **Audio** — PulseAudio or PipeWire with PulseAudio compatibility, `libpulse-simple.so.0` and JSON-capable `pactl`.
+- **OPEN** — `xdg-open` to open the recordings folder.
+
+Recordings normally go to `~/Videos/MyScreenRecorder`. Settings are stored in `$XDG_CONFIG_HOME/MyScreenRecorder/settings.json` (usually `~/.config/MyScreenRecorder/settings.json`).
+
+The package uses this [FFmpeg build](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59), based on [n9.0.2](https://github.com/FFmpeg/FFmpeg/tree/n9.0.2) at [revision 7adfbe40dc](https://github.com/FFmpeg/FFmpeg/commit/7adfbe40dcde598f93a6963d2f7b22cd75202ccc). The archive includes its GPLv3 license in `LICENSE-ffmpeg.txt`.

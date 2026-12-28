@@ -1,6 +1,6 @@
 # Story 3.4: X11 overlays
 
-Status: review
+Status: done
 
 ## Story
 
@@ -360,6 +360,7 @@ The review covered correctness, regressions, architecture, edge cases and test c
 
 ## Change Log
 
+- 2026-12-28 — [PR #13](https://github.com/TimmyGray/MyScreenRecorder/pull/13) merged into `main` as `0ba3920` after review and the user’s L13 confirmation. Debug build, non-integration and X11 tests passed. The full Linux run on `4284e6c` failed the default microphone check (1003 ms to first data against 100 ms). The same check timed out on the pre-merge `main` at `c36f585`.
 - 2026-12-28 — The user confirmed L13 after the preview fix. Moved 3-4 to `review` with the microphone timeout documented in the QA results.
 - 2026-12-28 — Cleared and restarted preview on REC after reproducing the miniature number. Agile QA verified physical badge positions and the captured preview on the corrected build.
 - 2026-12-28 — Began implementation and exercised the native windows, single-instance guard and recording paths. Identified a stale badge in the preview during L13.

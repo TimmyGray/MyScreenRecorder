@@ -253,7 +253,7 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 - **Trap:** after `FfmpegLocator` moves to Core, `Assembly.GetExecutingAssembly()` (`FfmpegLocator.cs:44`) would be the Core assembly, so the embedded Windows ffmpeg would no longer be found and Windows users would see `ERROR: ffmpeg not found`. The locator takes the resource assembly from `FfmpegLocatorOptions`.
 - Linux: `build.sh` places the BtbN `ffmpeg` (and `ffprobe` for tests) in `tools/linux/`; the Linux app copies `tools/linux/ffmpeg` to its output/publish directory (`ExcludeFromSingleFile`), so `dotnet run` and the tarball both find it beside the executable.
 - BtbN builds link glibc dynamically (needs glibc ≥ 2.28) and dlopen system `libX11`/`libxcb*` lazily: a missing library fails only at first capture. Document the runtime dependencies in README.
-- BtbN `latest` assets change daily; pin a month-end `autobuild-YYYY-MM-*` tag (kept two years) and its sha256 from the release's `checksums.sha256`. Story 2.2 pins, for its tests only, `autobuild-2026-10-31-12-59` / `ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-gpl-9.0.tar.xz` (sha256 `73e29a56974ae5a651133a04584c7483b21afe941e17dc91d79814a758b608d3`), extracted by hand to `tools/linux/`; 4-1 owns the build pin and may reuse it.
+- Story 4-1 reuses the month-end BtbN archive selected in 2-2. On each build, `build.sh` downloads `ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-gpl-9.0.tar.xz` from `autobuild-2026-10-31-12-59` and verifies SHA-256 `73e29a56974ae5a651133a04584c7483b21afe941e17dc91d79814a758b608d3` before extracting the tools and license.
 - The build is GPLv3 (`--enable-gpl --enable-version3`); the tarball carries ffmpeg's license file and a pointer to the corresponding source (BtbN release URL + FFmpeg git tag).
 
 ### 5.11 Paths (verified on the dev machine)
@@ -281,8 +281,8 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 
 ### 5.13 Build and release (stories 4.1, 4.2)
 
-- `build.sh` mirrors `build.ps1`: pinned BtbN download + sha256 check, font download (warning on failure), `dotnet test`, `dotnet publish src/MyScreenRecorder.Linux -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/linux`, then `dist/MyScreenRecorder-linux-x64.tar.gz` with `MyScreenRecorder`, `ffmpeg` (both mode 0755), `README.md`, ffmpeg license.
-- `release.yml`: `build-windows` (windows-latest, `build.ps1`) and `build-linux` (ubuntu-latest, `build.sh`) upload artifacts; `release` (needs both) downloads them, creates a **draft** release with both assets, then publishes it (`gh release edit --draft=false`). A failure before publishing leaves at most a draft, never a public half release.
+- Story 4-1 — `build.sh` installs the verified tools (§5.10), tries to download the font if missing and warns if the download fails. It runs the solution tests excluding Integration and publishes the self-contained, single-file `linux-x64` Release app in a private staging directory. It compares the published and installed ffmpeg with the verified one and installs the two executables in `dist/linux/`. The script replaces `dist/MyScreenRecorder-linux-x64.tar.gz` only after completing the new archive. The archive root contains `MyScreenRecorder` and `ffmpeg` (0755), plus `README.md` and `LICENSE-ffmpeg.txt` (0644).
+- Planned for story 4-2 — In `release.yml`, `build-windows` (windows-latest, `build.ps1`) and `build-linux` (ubuntu-latest, `build.sh`) upload artifacts; `release` (needs both) downloads them, creates a **draft** release with both assets, then publishes it (`gh release edit --draft=false`). A failure before publishing leaves at most a draft, never a public half release.
 
 ## 6. Verified facts
 
