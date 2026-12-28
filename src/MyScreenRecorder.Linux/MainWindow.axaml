@@ -15,9 +15,11 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="88" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <TextBlock Text="SOURCE" />
             <local:Cycler x:Name="SourceCycler" Grid.Column="1" />
+            <Button x:Name="RegionButton" Grid.Column="2" Content="REGION" Margin="6,0,0,0" Click="RegionButton_Click" />
         </Grid>
 
         <Border BorderBrush="{StaticResource FgBrush}" BorderThickness="2" Width="480" Height="270"
