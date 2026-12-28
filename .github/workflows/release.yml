@@ -6,24 +6,175 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build-windows:
+    if: ${{ !github.event.deleted }}
     runs-on: windows-latest
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: 10.0.x
-
-      - name: Build
+      - run: ./build.ps1
         shell: pwsh
-        run: ./build.ps1
-
-      - name: Create release
+      - id: hash
         shell: pwsh
+        run: |
+          $file = Get-Item -LiteralPath dist/MyScreenRecorder.exe
+          if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $file.Length -eq 0) { throw 'Invalid Windows artifact' }
+          "sha256=$((Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-${{ github.run_attempt }}
+          path: dist/MyScreenRecorder.exe
+          if-no-files-found: error
+
+  build-linux:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - run: ./build.sh
+      - id: hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=dist/MyScreenRecorder-linux-x64.tar.gz
+          [[ -f $file && ! -L $file && -s $file ]]
+          hash=$(sha256sum "$file")
+          echo "sha256=${hash%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-${{ github.run_attempt }}
+          path: dist/MyScreenRecorder-linux-x64.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [build-windows, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-${{ github.run_attempt }}
+          path: windows
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: linux-${{ github.run_attempt }}
+          path: linux
+          digest-mismatch: error
+      - name: Verify and publish release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/MyScreenRecorder.exe --title "${{ github.ref_name }}" --generate-notes
+          GH_REPO: ${{ github.repository }}
+          WINDOWS_SHA256: ${{ needs.build-windows.outputs.sha256 }}
+          LINUX_SHA256: ${{ needs.build-linux.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          from urllib.parse import quote
+
+          repo = os.environ['GH_REPO']
+          tag = os.environ['GITHUB_REF_NAME']
+          commit = os.environ['GITHUB_SHA']
+          rc = tag.startswith('v') and '-rc' in tag
+          files = [Path('windows/MyScreenRecorder.exe'), Path('linux/MyScreenRecorder-linux-x64.tar.gz')]
+          expected = [os.environ['WINDOWS_SHA256'], os.environ['LINUX_SHA256']]
+          for path, digest in zip(files, expected):
+              if not path.is_file() or path.is_symlink() or path.stat().st_size == 0:
+                  raise SystemExit(f'Invalid downloaded file: {path}')
+              with path.open('rb') as stream:
+                  actual_digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+              if actual_digest != digest:
+                  raise SystemExit(f'Digest mismatch: {path}')
+
+          def gh(*args):
+              return subprocess.run(['gh', *args], check=True, text=True, stdout=subprocess.PIPE).stdout.strip()
+
+          def api(endpoint, paginate=False):
+              args = ['api'] + (['--paginate', '--slurp'] if paginate else []) + [endpoint]
+              result = json.loads(gh(*args))
+              if paginate:
+                  if not isinstance(result, list) or not result or any(not isinstance(page, list) for page in result):
+                      raise SystemExit('Invalid paginated response')
+                  return [item for page in result for item in page]
+              return result
+
+          def check_tag():
+              obj = api(f'repos/{repo}/git/ref/tags/{quote(tag, safe="")}')['object']
+              seen = set()
+              while obj['type'] == 'tag':
+                  sha = obj['sha']
+                  if sha in seen:
+                      raise SystemExit('Cyclic tag')
+                  seen.add(sha)
+                  obj = api(f'repos/{repo}/git/tags/{sha}')['object']
+              if obj['type'] != 'commit' or obj['sha'] != commit:
+                  raise SystemExit('Tag does not point to triggering commit')
+
+          def releases():
+              return [r for r in api(f'repos/{repo}/releases?per_page=100', True) if r['tag_name'] == tag]
+
+          def check_release(release_id, draft):
+              matches = releases()
+              if len(matches) != 1 or matches[0]['id'] != release_id:
+                  raise SystemExit('Release identity changed')
+              release = api(f'repos/{repo}/releases/{release_id}')
+              if release['id'] != release_id or release['tag_name'] != tag or release['draft'] != draft or release['prerelease'] != rc:
+                  raise SystemExit('Release state mismatch')
+              assets = api(f'repos/{repo}/releases/{release_id}/assets?per_page=100', True)
+              sizes = {p.name: p.stat().st_size for p in files}
+              if len(assets) != 2 or {a['name'] for a in assets} != set(sizes):
+                  raise SystemExit('Release asset names mismatch')
+              if any(a['state'] != 'uploaded' or a['size'] != sizes[a['name']] for a in assets):
+                  raise SystemExit('Release asset state or size mismatch')
+              return release
+
+          check_tag()
+          if releases():
+              raise SystemExit('Release already exists')
+          flags = ['--prerelease', '--latest=false'] if rc else []
+          created = gh('release', 'create', tag, *(str(p) for p in files), '--draft', '--verify-tag', '--generate-notes', '--title', tag, *flags)
+          matches = releases()
+          if len(matches) != 1 or matches[0]['html_url'] != created:
+              raise SystemExit('Cannot identify created release')
+          release_id = matches[0]['id']
+          if type(release_id) is not int or release_id <= 0:
+              raise SystemExit('Invalid release ID')
+          print(f'Created draft release ID {release_id}')
+          check_tag()
+          check_release(release_id, True)
+          try:
+              gh('api', '--method', 'PATCH', f'repos/{repo}/releases/{release_id}', '-F', 'draft=false', *(['-F', 'prerelease=true', '-f', 'make_latest=false'] if rc else []))
+          except subprocess.CalledProcessError:
+              try:
+                  observed = check_release(release_id, False)
+                  print(f"Edit failed; release is published: {observed['html_url']}")
+              except (Exception, SystemExit):
+                  print(f'Edit failed; inspect release ID {release_id}; state unknown')
+              raise
+          release = check_release(release_id, False)
+          print(f"Published {release['html_url']}")
+          for path, digest in zip(files, expected):
+              print(f'{path.name}: sha256 {digest}')
+          PY

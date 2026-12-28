@@ -22,8 +22,8 @@ development_status:
   3-4-x11-overlays: done                          # Linux UI; QA-1 retest and corrected-build L13 passed 2026-12-28; PR #13 merged 2026-12-28; needs 3-1, 3-3
   epic-3-retrospective: optional
   epic-4: in-progress
-  4-1-build-sh-and-tarball: review                # Build + preview fix; L1/L3 confirmed, separate MP4 measurements; needs 3-1
-  4-2-release-workflow: backlog                   # Build; Windows smoke; needs 4-1
+  4-1-build-sh-and-tarball: done                  # Build + preview fix; L1/L3 confirmed, separate MP4 measurements; PR #14 merged 2026-12-28; needs 3-1
+  4-2-release-workflow: in-progress               # Build; RC pair and missing-artifact runs, released EXE W1–W9; needs 4-1
   epic-4-retrospective: optional
   epic-5: backlog                                 # backlog after the first Linux release
   5-1-windows-adopts-recorder-controller: backlog

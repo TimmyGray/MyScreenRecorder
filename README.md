@@ -2,18 +2,20 @@
 
 Record your screen, microphone and speaker audio in one file on Windows or Linux.
 
-## Windows download
+## Downloads
 
-Grab `MyScreenRecorder.exe` from the latest [GitHub Release](https://github.com/TimmyGray/MyScreenRecorder/releases/latest) and double-click it. Requires 64-bit Windows 10 version 2004 or newer. The exe is unsigned, so SmartScreen may ask you to click *More info* then *Run anyway*.
+Open the [latest stable release](https://github.com/TimmyGray/MyScreenRecorder/releases/latest) and choose the file for your system under **Assets**.
 
-## Windows releasing
+- **Windows** — Download `MyScreenRecorder.exe` and double-click it. Requires 64-bit Windows 10 version 2004 or newer. The exe is unsigned, so SmartScreen may ask you to click *More info* then *Run anyway*.
+- **Linux x64 with X11** — Download `MyScreenRecorder-linux-x64.tar.gz` and follow [Linux build and run](#linux-build-and-run). Older Windows-only releases do not include this archive.
 
-Push a version tag; the `release` workflow builds the exe and attaches it to a new GitHub Release:
+For a release candidate, open [all releases](https://github.com/TimmyGray/MyScreenRecorder/releases), find the requested `-rc` tag marked **Pre-release** and download the asset from that entry. For Windows testing, use the EXE from that exact tag.
 
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
+## Releasing
+
+Push a fresh version tag matching `v*` on the commit to release. GitHub Actions builds Windows and Linux separately and publishes one release after both downloads have been verified in a draft. Tags matching `v*-rc*` produce public pre-releases and leave the stable **Latest** selection unchanged.
+
+If publication is interrupted, check the tag on GitHub before retrying. The workflow stops if a draft or published release already exists for that tag. If neither exists and the tag still points to the intended commit, rerun **all jobs** so both files come from the same attempt.
 
 ## Windows build
 
