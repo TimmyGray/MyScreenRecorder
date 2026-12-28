@@ -12,7 +12,7 @@ development_status:
   epic-2: done
   2-1-linux-projects-skeleton: done               # Linux; PR #5, #6 merged; needs 1-1
   2-2-linux-process-launcher: done               # Linux; PR #7 merged 2026-11-28; needs 1-2, 2-1
-  2-3-ffmpeg-on-linux: done                       # Linux + Core; PR #8 merged 2026-12-04; Windows smoke waived by the user; needs 2-2
+  2-3-ffmpeg-on-linux: done                       # Linux + Core; PR #8 merged 2026-12-04; W1–W9 deferred 2026-12-04, passed on v1.2.0-rc.2 2026-12-28; needs 2-2
   2-4-pulseaudio-capture: done                    # Linux; PR #9 merged 2026-12-04; no Core change, no Windows smoke needed; needs 1-3, 2-1
   epic-2-retrospective: done                     # epic-2-retro-2026-12-04.md
   epic-3: done
@@ -22,8 +22,8 @@ development_status:
   3-4-x11-overlays: done                          # Linux UI; QA-1 retest and corrected-build L13 passed 2026-12-28; PR #13 merged 2026-12-28; needs 3-1, 3-3
   epic-3-retrospective: optional
   epic-4: in-progress
-  4-1-build-sh-and-tarball: review                # Build + preview fix; L1/L3 confirmed, separate MP4 measurements; needs 3-1
-  4-2-release-workflow: backlog                   # Build; Windows smoke; needs 4-1
+  4-1-build-sh-and-tarball: done                  # Build + preview fix; L1/L3 confirmed, separate MP4 measurements; PR #14 merged 2026-12-28; needs 3-1
+  4-2-release-workflow: review                    # Build; QA passed 2026-12-28, both GitHub scenarios verified, user confirmed W1–W9 on v1.2.0-rc.2; needs 4-1
   epic-4-retrospective: optional
   epic-5: backlog                                 # backlog after the first Linux release
   5-1-windows-adopts-recorder-controller: backlog

@@ -1,6 +1,6 @@
 # Story 4.1: build.sh and tarball
 
-Status: review
+Status: done
 
 ## Story
 
@@ -295,6 +295,7 @@ The Debug solution build passed without warnings. In the full Linux run with `--
 
 ## Change Log
 
+- 2026-12-28 — [PR #14](https://github.com/TimmyGray/MyScreenRecorder/pull/14) merged into `main` as `7381075`. The merge tree matched `f17f8a6`. Debug, packaging, non-integration and X11 checks passed. The full Linux run failed only the default microphone timing check (980 ms against 100 ms). The same case timed out waiting one second on the pre-merge `main` at `0ba3920`.
 - 2026-12-28 — Closed QA-1 and QA-2 after the faulty copies failed the revised checks and the candidate passed them. Returned 4-1 to `review`.
 - 2026-12-28 — Reopened 4-1 for QA-1 and QA-2 at `0ba3920` plus the reviewed working changes. Strengthen the existing package and preview tests, then repeat Agile QA against both the candidate and the faulty controls.
 - 2026-12-28 — Agile QA recorded the package and X11 results, the existing microphone timeout and the QA-1 and QA-2 coverage gaps. Status remains `review`.
