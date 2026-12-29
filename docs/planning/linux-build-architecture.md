@@ -40,7 +40,7 @@ Each decision lists the reason and the rejected alternatives. Do not reopen them
 |---|---|---|---|
 | D1 | **X11 only.** On a Wayland session the Linux app shows `ERROR: Wayland session is not supported. Log in with an Xorg (X11) session.` and disables REC. Without `DISPLAY` it writes the same kind of message to stderr and exits with code 1 before the UI starts. | ffmpeg `x11grab` covers X11. Mainline FFmpeg (up to 9.1) has no PipeWire/portal grab (the `pipewiregrab` patch exists only on ffmpeg-devel). The dev machine runs X11 (Mint 22.3 Cinnamon). | X11 + Wayland in one epic (portal + PipeWire client, no absolute window placement for overlays). Wayland is a future epic. |
 | D2 | **Packaging:** self-contained single-file `linux-x64` binary, released as `MyScreenRecorder-linux-x64.tar.gz` on the same GitHub Release as the Windows exe. | Same model as the Windows exe; no installer. | AppImage, .deb. |
-| D3 | **UI:** the WPF app stays the Windows UI, unchanged in behaviour. A new Avalonia 12.1.4 app is the Linux UI. Both sit on a shared `MyScreenRecorder.Core` library. UI-agnostic main-window logic moves into `RecorderController` (Core), used by the Linux UI; the Windows UI adopts it later (backlog). | No regression risk to the shipped Windows UI; Windows can only be compile-checked from Linux. | Avalonia for both OS (rewrites the Windows UI and its Win32 overlay tricks; high regression risk). |
+| D3 | **UI** — Keep WPF on Windows and Avalonia 12.1.4 on Linux. Both windows use `RecorderController` in `MyScreenRecorder.Core` for selections, commands and status. | Preserve Windows controls and native overlays. Verify the WPF bindings on Windows with W1–W9 and the 5-1 window checks. | Moving Windows to Avalonia would require rewriting the UI and its Win32 overlays. |
 | D4 | **Windows verification:** after every Epic 1 story and after story 4.2 the user runs the Windows smoke checklist (epics doc §4) on real Windows. The story is not `done` until the user reports a pass. | The Core extraction changes the Windows build. | CI compile only; duplicating code without a shared core. |
 | D5 | **First Linux release includes:** REGION selection, live preview, idle level meters, overlays (idle badges + recording border). | Parity with Windows. | Shipping these as later polish. |
 | D6 | **ffmpeg on Linux:** BtbN FFmpeg-Builds `linux64-gpl` static build, pinned to a month-end autobuild tag and verified by sha256, shipped **beside** the binary inside the tar.gz (not embedded). Lookup order on Linux: `ffmpeg` beside the executable, then `PATH`. Windows keeps its current embedded `ffmpeg.exe`. | The BtbN binary is 173.5 MB; embedding it made the single file 116 MB and added 170–230 MB peak RSS (bundle decompression). Beside-the-exe costs nothing and `FfmpegLocator` already checks that location first. | Embedding (size, memory); system ffmpeg only (distro builds may lack features); johnvansickle static build (no libxcb, no libpulse). |
@@ -164,6 +164,7 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 - `FfmpegLocatorOptions(string ExecutableName, Assembly? ResourceAssembly, string? ResourceName, string ExtractDirectory)`. The locator splits `PATH` with `Path.PathSeparator`. Windows: `("ffmpeg.exe", <WPF assembly>, "ffmpeg.exe", %LOCALAPPDATA%\MyScreenRecorder)`. Linux: `("ffmpeg", null, null, <unused>)`.
 - `PlatformServices` record: grows as stories add seams. After 1.3 and 1.2: `public sealed record PlatformServices(IAudioCaptureFactory AudioCaptures, IAudioDeviceCatalog AudioDevices, IChildProcessLauncher ProcessLauncher, IAudioPipeFactory AudioPipes, ScreenGrab Grab, FfmpegLocatorOptions Ffmpeg);` Amended in story 1.4: `PlatformServices` does **not** gain the screen catalog (a seventh positional member would force an edit of `MainWindow.xaml.cs:26`); `RecorderController` takes `IScreenCatalog` as its own constructor parameter.
 - `IRecordingSession` (Core, namespace `MyScreenRecorder.Recording`, added in story 1.4): the members of `RecordingSession` that `RecorderController` uses; implemented by `RecordingSession`, used by `RecorderController`, faked in the controller tests. `OverlayMode` (`Idle`, `Recording`, `Paused`; Core, namespace `MyScreenRecorder.Controller`) is the controller's overlay state, named apart from the WPF `OverlayState`.
+- Both main windows compose `RecorderController` with their own `IScreenCatalog`. The Windows adapter returns `ScreenInfo.GetMonitors()` and the WPF view retains its preview, overlays and window lifecycle.
 
 ## 5. Linux design per area
 
@@ -326,12 +327,12 @@ Probed on the dev machine (Mint 22.3, X11 Cinnamon/Muffin, PipeWire 1.0.5 + pipe
 | Missing system libs on other distros (libxcb, libpulse-simple, fontconfig, pactl, setpriv, `/bin/sh`) | Capability checks with specific messages (a missing `/bin/sh` gives the same `UsesParentDeathSignal == false` as a missing `setpriv`, so the warning planned for story 3-1, `SetprivMissingWarning`, names only `setpriv`); README dependency list | none |
 | Overlay placement on other window managers | Override-redirect windows are not WM-managed | none |
 | Release workflow change breaks the Windows asset | Draft-then-publish; dry run on a test tag | 4.2 medium |
-| Two UIs drift | Shared `RecorderController`; backlog story for Windows adoption | — |
+| Two UIs drift | Shared `RecorderController` used by both UIs | — |
 
 ## 8. Out of scope
 
 - Wayland capture (future epic: xdg-desktop-portal ScreenCast + PipeWire).
-- Changing the Windows UI or its behaviour (except the moves above); the Windows UI adopting `RecorderController` is a backlog story.
+- Changing Windows UI behaviour beyond the shared controller adoption and the moves above.
 - AppImage/.deb/.desktop integration, tray indicator, selecting the file in the file manager (`org.freedesktop.FileManager1.ShowItems`), startup sweep of orphan ffmpeg processes, libpulse introspection replacing `pactl`, `.NET 11` `KillOnParentExit`: backlog.
 - Pinning/checksumming the Windows ffmpeg download in `build.ps1`: backlog.
 - ARM64 Linux.
