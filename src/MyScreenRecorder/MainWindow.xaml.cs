@@ -1,15 +1,14 @@
 using System;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MyScreenRecorder.Audio;
 using MyScreenRecorder.Capture;
+using MyScreenRecorder.Controller;
 using MyScreenRecorder.Overlay;
 using MyScreenRecorder.Platform;
 using MyScreenRecorder.Platform.Windows;
@@ -19,8 +18,6 @@ namespace MyScreenRecorder;
 
 public partial class MainWindow : Window
 {
-    private const string NoneLabel = "NONE";
-
     private readonly Settings _settings;
     private readonly bool _firstRun;
     private readonly PlatformServices _platform = new(
@@ -35,24 +32,13 @@ public partial class MainWindow : Window
     private readonly RecordingSession _session;
     private readonly OverlayManager _overlay = new();
     private readonly PreviewGrabber _preview;
-    private readonly DispatcherTimer _meterTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
-    private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly VideoQuality[] _videoQualities = Enum.GetValues<VideoQuality>();
-    private readonly AudioQuality[] _audioQualities = Enum.GetValues<AudioQuality>();
-
-    private List<MonitorInfo> _monitors = new();
-    private List<CaptureTarget> _targets = new();
-    private List<AudioDeviceInfo> _mics = new();
-    private List<AudioDeviceInfo> _speakers = new();
-    private CaptureTarget? _region;
-    private CaptureTarget _target = null!;
-    private string? _lastFinal;
-    private string? _message;
-    private bool _ready;
-    private bool _closing;
-    private bool _busy;
-    private float _micLevel;
-    private float _speakerLevel;
+    private readonly DispatcherTimer _meterTimer = new() { Interval = TimeSpan.FromMilliseconds(RecorderController.MeterIntervalMs) };
+    private readonly DispatcherTimer _statsTimer = new() { Interval = TimeSpan.FromMilliseconds(RecorderController.StatusIntervalMs) };
+    private RecorderController? _controller;
+    private bool _pickerPending;
+    private bool _closePending;
+    private bool _closeApproved;
+    private bool _closed;
 
     public MainWindow()
     {
@@ -62,15 +48,11 @@ public partial class MainWindow : Window
         _firstRun = !File.Exists(AppPaths.SettingsFile);
         _settings = Settings.Load();
         _session = new RecordingSession(_audio, _platform, _ffmpeg);
-        _preview = new PreviewGrabber(frame => PreviewImage.Source = frame);
-        _session.StateChanged += () => Dispatcher.BeginInvoke(UpdateUi);
-        _session.Faulted += message => Dispatcher.BeginInvoke(() =>
-        {
-            _message = message;
-            UpdateUi();
-        });
+        _preview = new PreviewGrabber(frame => { if (!_closed) PreviewImage.Source = frame; });
+        RecButton.IsEnabled = false;
+        RegionButton.IsEnabled = false;
         _meterTimer.Tick += (_, _) => TickMeters();
-        _statsTimer.Tick += (_, _) => UpdateStatus();
+        _statsTimer.Tick += (_, _) => ActiveController?.UpdateStatus();
         Tips.ForTrimmed(StatusText);
         Tips.ForTrimmed(SavePathText);
         Tips.Set(SavePathText, AppPaths.OutputFolder);
@@ -79,371 +61,189 @@ public partial class MainWindow : Window
 
     private void Initialize()
     {
-        _monitors = ScreenInfo.GetMonitors().ToList();
-        RebuildTargets(InitialTargetIndex());
-        _target = _targets[SourceCycler.Index];
-
-        VideoQualityCycler.SetItems(_videoQualities.Select(Quality.Label).ToList(), Array.IndexOf(_videoQualities, _settings.VideoQuality));
-        AudioQualityCycler.SetItems(_audioQualities.Select(Quality.Label).ToList(), Array.IndexOf(_audioQualities, _settings.AudioQuality));
-
-        _mics = _platform.AudioDevices.Inputs().ToList();
-        _speakers = _platform.AudioDevices.Outputs().ToList();
-        MicCycler.SetItems(DeviceNames(_mics), InitialDeviceIndex(_mics, _settings.MicId, _platform.AudioDevices.DefaultInputId()));
-        SpeakerCycler.SetItems(DeviceNames(_speakers), InitialDeviceIndex(_speakers, _settings.SpeakerId, _platform.AudioDevices.DefaultOutputId()));
-        ApplyMic();
-        ApplySpeaker();
-
-        SourceCycler.Changed += OnSourceChanged;
-        VideoQualityCycler.Changed += SaveSettings;
-        AudioQualityCycler.Changed += SaveSettings;
-        MicCycler.Changed += () =>
-        {
-            ApplyMic();
-            SaveSettings();
-        };
-        SpeakerCycler.Changed += () =>
-        {
-            ApplySpeaker();
-            SaveSettings();
-        };
-
-        if (_ffmpeg.Resolve() == null)
-        {
-            _message = "ERROR: ffmpeg not found";
-        }
-
+        if (_closed || _controller != null) return;
+        _controller = new RecorderController(_session, _audio, _platform.AudioDevices, new WindowsScreenCatalog(),
+            _ffmpeg, _settings, _firstRun, _settings.Save, action => Dispatcher.BeginInvoke(action));
+        _controller.Changed += Render;
+        SourceCycler.Changed += () => ActiveController?.SelectSource(SourceCycler.Index);
+        VideoQualityCycler.Changed += () => ActiveController?.SelectVideoQuality(VideoQualityCycler.Index);
+        MicCycler.Changed += () => ActiveController?.SelectMic(MicCycler.Index);
+        SpeakerCycler.Changed += () => ActiveController?.SelectSpeaker(SpeakerCycler.Index);
+        AudioQualityCycler.Changed += () => ActiveController?.SelectAudioQuality(AudioQualityCycler.Index);
         UpdateLayout();
         Rect work = SystemParameters.WorkArea;
         Top = Math.Max(work.Top, Math.Min(Top, work.Bottom - ActualHeight));
-
-        _ready = true;
-        _preview.Target = _target;
+        Render();
         _preview.Start();
         _meterTimer.Start();
         _statsTimer.Start();
-        _overlay.Update(_target, OverlayState.Idle);
-        UpdateUi();
     }
 
-    private int InitialTargetIndex()
-    {
-        if (_settings.TargetKind == "All") return _monitors.Count;
-        int index = _monitors.FindIndex(m => m.Number == _settings.MonitorNumber);
-        if (index >= 0) return index;
-        index = _monitors.FindIndex(m => m.IsPrimary);
-        return Math.Max(index, 0);
-    }
+    private RecorderController? ActiveController => _closed || _closePending ? null : _controller;
 
-    private static List<string> DeviceNames(List<AudioDeviceInfo> devices)
+    private void Render()
     {
-        var names = new List<string> { NoneLabel };
-        names.AddRange(devices.Select(d => d.Name));
-        return names;
-    }
-
-    private int InitialDeviceIndex(List<AudioDeviceInfo> devices, string? savedId, string? defaultId)
-    {
-        string? wanted = _firstRun ? defaultId : savedId;
-        if (wanted == null) return 0;
-        int index = devices.FindIndex(d => d.Id == wanted);
-        return index < 0 ? 0 : index + 1;
-    }
-
-    private void RebuildTargets(int selectIndex)
-    {
-        _targets = _monitors.Select(CaptureTarget.ForMonitor).ToList();
-        _targets.Add(CaptureTarget.ForAll(ScreenInfo.GetMonitors()));
-        if (_region != null) _targets.Add(_region);
-        SourceCycler.SetItems(_targets.Select(t => t.Label).ToList(), selectIndex);
-    }
-
-    private void OnSourceChanged()
-    {
-        _target = _targets[SourceCycler.Index];
-        _preview.Target = _target;
-        _overlay.Update(_target, OverlayState.Idle);
-        SaveSettings();
-    }
-
-    private void ApplyMic()
-    {
-        int index = MicCycler.Index;
-        _audio.SetMic(index == 0 ? null : _mics[index - 1].Id);
-    }
-
-    private void ApplySpeaker()
-    {
-        int index = SpeakerCycler.Index;
-        _audio.SetSpeaker(index == 0 ? null : _speakers[index - 1].Id);
-    }
-
-    private void SaveSettings()
-    {
-        if (!_ready) return;
-        _settings.TargetKind = _target.Kind == TargetKind.All ? "All" : "Monitor";
-        if (_target.MonitorNumbers.Length > 0 && _target.Kind != TargetKind.All)
+        if (_closed || _controller == null) return;
+        var c = _controller;
+        SourceCycler.SetItems(c.SourceLabels, c.SourceIndex);
+        VideoQualityCycler.SetItems(c.VideoQualityLabels, c.VideoQualityIndex);
+        MicCycler.SetItems(c.MicNames, c.MicIndex);
+        SpeakerCycler.SetItems(c.SpeakerNames, c.SpeakerIndex);
+        AudioQualityCycler.SetItems(c.AudioQualityLabels, c.AudioQualityIndex);
+        var controls = c.Controls;
+        SourceCycler.IsEnabled = controls.SourceEnabled;
+        VideoQualityCycler.IsEnabled = controls.VideoQualityEnabled;
+        MicCycler.IsEnabled = controls.MicEnabled;
+        SpeakerCycler.IsEnabled = controls.SpeakerEnabled;
+        AudioQualityCycler.IsEnabled = controls.AudioQualityEnabled;
+        RegionButton.IsEnabled = controls.RegionEnabled && !_pickerPending && !_closePending;
+        RecButton.IsEnabled = controls.RecEnabled;
+        PauseButton.IsEnabled = controls.PauseEnabled;
+        PauseButton.Content = controls.PauseLabel;
+        StopButton.IsEnabled = controls.StopEnabled;
+        CancelButton.IsEnabled = controls.CancelEnabled;
+        Tips.Set(StatusText, c.Status.Text);
+        string brush = c.Status.Severity switch
         {
-            _settings.MonitorNumber = _target.MonitorNumbers[0];
-        }
-        _settings.MicId = MicCycler.Index == 0 ? null : _mics[MicCycler.Index - 1].Id;
-        _settings.SpeakerId = SpeakerCycler.Index == 0 ? null : _speakers[SpeakerCycler.Index - 1].Id;
-        _settings.VideoQuality = _videoQualities[VideoQualityCycler.Index];
-        _settings.AudioQuality = _audioQualities[AudioQualityCycler.Index];
-        _settings.Save();
+            StatusSeverity.Recording or StatusSeverity.Error => "RedBrush",
+            StatusSeverity.Warning => "YellowBrush",
+            StatusSeverity.Success => "GreenBrush",
+            _ => "FgBrush"
+        };
+        StatusText.Foreground = (Brush)FindResource(brush);
+        _preview.Target = c.Target;
+        _overlay.Update(c.Target, c.Overlay switch
+        {
+            OverlayMode.Recording => OverlayState.Recording,
+            OverlayMode.Paused => OverlayState.Paused,
+            _ => OverlayState.Idle
+        });
     }
 
     private void TickMeters()
     {
-        _micLevel = Math.Max(_audio.MicPeak, _micLevel * 0.85f);
-        _speakerLevel = Math.Max(_audio.SpeakerPeak, _speakerLevel * 0.85f);
-        MicMeter.SetLevel(_micLevel);
-        SpeakerMeter.SetLevel(_speakerLevel);
+        RecorderController? controller = ActiveController;
+        if (controller == null) return;
+        controller.TickMeters();
+        MicMeter.SetLevel(controller.MicLevel);
+        SpeakerMeter.SetLevel(controller.SpeakerLevel);
     }
 
     private async void RegionButton_Click(object sender, RoutedEventArgs e)
     {
-        RegionButton.IsEnabled = false;
+        RecorderController? controller = ActiveController;
+        if (_pickerPending || controller == null) return;
+        _pickerPending = true;
         try
         {
+            RegionButton.IsEnabled = false;
             RegionResult? result = await RegionSelector.SelectAsync();
-            if (result != null)
-            {
-                _region = CaptureTarget.ForRegion(result.Bounds, ScreenInfo.GetMonitors(), result.MonitorNumber);
-                RebuildTargets(_monitors.Count + 1);
-                OnSourceChanged();
-            }
+            if (!_closed && !_closePending && result != null) controller.SetRegion(result.Bounds, result.MonitorNumber);
         }
         finally
         {
-            UpdateUi();
+            _pickerPending = false;
+            if (!_closed && !_closePending) Render();
         }
     }
 
     private async void RecButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
-        _busy = true;
-        RecButton.IsEnabled = false;
-        try
-        {
-            _message = null;
-            _lastFinal = null;
-            await _session.StartAsync(_target, _videoQualities[VideoQualityCycler.Index], _audioQualities[AudioQualityCycler.Index]);
-        }
-        catch (Exception ex)
-        {
-            _message = "ERROR: " + ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-            UpdateUi();
-        }
+        RecorderController? controller = ActiveController;
+        if (controller != null) await controller.StartAsync();
     }
 
     private async void PauseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
-        _busy = true;
-        PauseButton.IsEnabled = false;
-        try
-        {
-            if (_session.State == RecordingState.Recording) await _session.PauseAsync();
-            else if (_session.State == RecordingState.Paused) await _session.ResumeAsync();
-        }
-        catch (Exception ex)
-        {
-            _message = "ERROR: " + ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-            UpdateUi();
-        }
+        RecorderController? controller = ActiveController;
+        if (controller != null) await controller.PauseOrResumeAsync();
     }
 
     private async void StopButton_Click(object sender, RoutedEventArgs e)
     {
-        await StopRecordingAsync();
+        RecorderController? controller = ActiveController;
+        if (controller != null) await controller.StopAsync();
     }
 
     private async void CancelButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_busy) return;
-        if (_session.State != RecordingState.Recording && _session.State != RecordingState.Paused) return;
-
-        MessageBoxResult answer = MessageBox.Show(
+        RecorderController? controller = ActiveController;
+        if (controller == null) return;
+        await controller.CancelAsync(() => Task.FromResult(MessageBox.Show(
             this,
             "Discard this recording? It will not be saved.",
             "CANCEL RECORDING",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning,
-            MessageBoxResult.No);
-        if (answer != MessageBoxResult.Yes) return;
-
-        if (_session.State != RecordingState.Recording && _session.State != RecordingState.Paused) return;
-        _busy = true;
-        _message = "CANCELING...";
-        UpdateUi();
-        try
-        {
-            await _session.CancelAsync();
-            _lastFinal = null;
-            _message = _session.LastError ?? "CANCELED: recording discarded";
-        }
-        catch (Exception ex)
-        {
-            _message = "ERROR: " + ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-            UpdateUi();
-        }
-    }
-
-    private async Task StopRecordingAsync()
-    {
-        if (_session.State != RecordingState.Recording && _session.State != RecordingState.Paused) return;
-        _busy = true;
-        _message = "SAVING...";
-        UpdateUi();
-        try
-        {
-            string? path = await _session.StopAsync();
-            if (path != null)
-            {
-                _lastFinal = path;
-                _message = "SAVED: " + Path.GetFileName(path);
-            }
-            else
-            {
-                _message = _session.LastError ?? "ERROR: save failed";
-            }
-        }
-        catch (Exception ex)
-        {
-            _message = "ERROR: " + ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-            UpdateUi();
-        }
+            MessageBoxResult.No) == MessageBoxResult.Yes));
     }
 
     private void OpenButton_Click(object sender, RoutedEventArgs e)
     {
+        RecorderController? controller = ActiveController;
+        if (controller == null) return;
         try
         {
-            if (_lastFinal != null && File.Exists(_lastFinal))
-            {
-                Process.Start("explorer.exe", $"/select,\"{_lastFinal}\"");
-            }
-            else
-            {
-                Process.Start("explorer.exe", $"\"{AppPaths.OutputFolder}\"");
-            }
+            string? lastFile = controller.LastFile;
+            if (lastFile != null) Process.Start("explorer.exe", $"/select,\"{lastFile}\"");
+            else Process.Start("explorer.exe", $"\"{AppPaths.OutputFolder}\"");
         }
-        catch (Exception ex)
-        {
-            _message = "ERROR: " + ex.Message;
-            UpdateStatus();
-        }
-    }
-
-    private void UpdateUi()
-    {
-        if (!_ready) return;
-        RecordingState state = _session.State;
-        bool idle = state == RecordingState.Idle;
-        bool active = state == RecordingState.Recording || state == RecordingState.Paused;
-
-        SourceCycler.IsEnabled = idle;
-        VideoQualityCycler.IsEnabled = idle;
-        MicCycler.IsEnabled = idle;
-        SpeakerCycler.IsEnabled = idle;
-        AudioQualityCycler.IsEnabled = idle;
-        RegionButton.IsEnabled = idle;
-        RecButton.IsEnabled = idle && !_busy && _ffmpeg.Resolve() != null;
-        PauseButton.IsEnabled = active && !_busy;
-        PauseButton.Content = state == RecordingState.Paused ? "> RESUME" : "|| PAUSE";
-        StopButton.IsEnabled = active && !_busy;
-        CancelButton.IsEnabled = active && !_busy;
-
-        OverlayState overlayState = state switch
-        {
-            RecordingState.Recording => OverlayState.Recording,
-            RecordingState.Paused => OverlayState.Paused,
-            _ => OverlayState.Idle
-        };
-        _overlay.Update(_target, overlayState);
-        UpdateStatus();
-    }
-
-    private void UpdateStatus()
-    {
-        if (!_ready) return;
-        RecordingState state = _session.State;
-        Brush foreground = (Brush)FindResource("FgBrush");
-        string text;
-        switch (state)
-        {
-            case RecordingState.Recording:
-            case RecordingState.Paused:
-            {
-                SessionStats stats = _session.Stats;
-                string label = state == RecordingState.Recording ? "* REC" : "|| PAUSED";
-                text = $"{label}  {stats.Duration:hh\\:mm\\:ss}  {stats.Bytes / 1048576.0:F1} MB  {stats.QualityLabel}";
-                foreground = (Brush)FindResource(state == RecordingState.Recording ? "RedBrush" : "YellowBrush");
-                break;
-            }
-            case RecordingState.Finalizing:
-                text = "SAVING...";
-                foreground = (Brush)FindResource("YellowBrush");
-                break;
-            default:
-                text = _message ?? "READY";
-                if (_message != null && _message.StartsWith("ERROR", StringComparison.Ordinal)) foreground = (Brush)FindResource("RedBrush");
-                else if (_message != null && _message.StartsWith("SAVED", StringComparison.Ordinal)) foreground = (Brush)FindResource("GreenBrush");
-                break;
-        }
-        Tips.Set(StatusText, text);
-        StatusText.Foreground = foreground;
+        catch (Exception ex) { controller.ReportError(ex.Message); }
     }
 
     protected override void OnStateChanged(EventArgs e)
     {
         base.OnStateChanged(e);
-        _overlay.SetVisible(WindowState != WindowState.Minimized);
+        if (!_closed) _overlay.SetVisible(WindowState != WindowState.Minimized);
     }
 
     protected override async void OnClosing(CancelEventArgs e)
     {
         base.OnClosing(e);
-        if (_closing) return;
-        RecordingState state = _session.State;
-        if (state == RecordingState.Recording || state == RecordingState.Paused)
+        if (e.Cancel || _closed || _closeApproved) return;
+        if (_closePending) { e.Cancel = true; return; }
+        if (_controller == null) return;
+
+        _closePending = true;
+        try
         {
             e.Cancel = true;
-            await StopRecordingAsync();
-            _closing = true;
-            Close();
+            Task<bool> decision = _controller.PrepareCloseAsync();
+            if (decision.IsCompleted)
+            {
+                e.Cancel = !await decision;
+                return;
+            }
+
+            if (await decision && !_closed)
+            {
+                // WPF cannot re-enter Close while the original Closing event is active.
+                await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Normal);
+                if (!_closed)
+                {
+                    _closeApproved = true;
+                    Close();
+                }
+            }
         }
-        else if (state == RecordingState.Finalizing)
+        finally
         {
-            e.Cancel = true;
+            _closeApproved = false;
+            _closePending = false;
+            if (!_closed && e.Cancel) Render();
         }
     }
 
     protected override void OnClosed(EventArgs e)
     {
-        base.OnClosed(e);
+        _closed = true;
         _meterTimer.Stop();
         _statsTimer.Stop();
         _preview.Stop();
         _overlay.Dispose();
+        _controller?.Dispose();
         _session.Dispose();
         _audio.Dispose();
+        base.OnClosed(e);
     }
 }

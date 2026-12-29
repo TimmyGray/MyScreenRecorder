@@ -1,6 +1,6 @@
 # Story 4.2: Release workflow for both OS
 
-Status: review
+Status: done
 
 ## Story
 
@@ -278,6 +278,7 @@ The tar contained only `MyScreenRecorder` and `ffmpeg` (0755), plus `README.md` 
 
 ## Change Log
 
+- 2026-12-28 — [PR #15](https://github.com/TimmyGray/MyScreenRecorder/pull/15) merged into `main` as `459675d` after review. Closed 4-2 and Epic 4.
 - 2026-12-28 — Agile QA passed. Recorded the user’s Windows report and moved 4-2 to `review`.
 - 2026-12-28 — Verified the missing-artifact case and the public RC pair on GitHub. Recorded the hashes for the Windows follow-up.
 - 2026-12-28 — Implemented the two-platform workflow, changed publication to the verified release ID with user approval and recorded local verification.
