@@ -53,8 +53,9 @@ public partial class MainWindow : Window
     public MainWindow(SessionCheckResult session) : this()
     {
         TitleText.IsVisible = session.Kind != SessionKind.Wayland;
-        SavePathText.Text = AppPaths.OutputFolder;
-        SavePathText.SetValue(ToolTip.TipProperty, AppPaths.OutputFolder);
+        var outputRoot = AppPaths.OutputFolder;
+        SavePathText.Text = outputRoot;
+        SavePathText.SetValue(ToolTip.TipProperty, outputRoot);
 
         _display = Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) ?? string.Empty;
         _screenCatalog = new AvaloniaScreenCatalog(Screens);
@@ -74,8 +75,14 @@ public partial class MainWindow : Window
         var settings = Settings.Load();
         string? capabilityError = null;
         string? ffmpegPath = null;
+        var recovery = OrphanSweepResult.Clear;
         try
         {
+            ffmpegPath = _ffmpeg.Resolve();
+            if (session.Kind == SessionKind.X11 && ffmpegPath is not null)
+            {
+                recovery = _launcher.RecoverSegments(ffmpegPath, outputRoot);
+            }
             _controller = new RecorderController(
                 _recording,
                 _audio,
@@ -86,17 +93,9 @@ public partial class MainWindow : Window
                 firstRun,
                 settings.Save,
                 action => Dispatcher.UIThread.Post(action));
-            ffmpegPath = _ffmpeg.Resolve();
             if (ffmpegPath is not null)
             {
-                try
-                {
-                    capabilityError = LinuxFfmpeg.CheckCapabilities(ffmpegPath, _launcher);
-                }
-                catch (Exception error)
-                {
-                    capabilityError = "ERROR: " + error.Message;
-                }
+                capabilityError = LinuxFfmpeg.CheckCapabilities(ffmpegPath, _launcher);
             }
         }
         catch (Exception error)
@@ -104,14 +103,14 @@ public partial class MainWindow : Window
             capabilityError = "ERROR: " + error.Message;
         }
 
-        _gate = new LinuxStartupGate(session, capabilityError, _launcher.UsesParentDeathSignal);
-        if (_controller is not null && ffmpegPath is not null)
+        _gate = new LinuxStartupGate(session, capabilityError, _launcher.UsesParentDeathSignal, recovery);
+        if (_controller is not null && ffmpegPath is not null && _gate.CanPreview)
         {
             _preview = new FfmpegPreview(_launcher, ffmpegPath, _display, action => Dispatcher.UIThread.Post(action), ShowPreviewFrame);
             _previewTimer.Tick += (_, _) => { if (!_previewStart.Pending) _preview.Tick(); };
         }
 
-        if (_controller is not null && session.Kind == SessionKind.X11)
+        if (_controller is not null && _gate.AllowsScreenTools)
         {
             try { _overlays = new LinuxOverlayManager(new LinuxOverlayRenderer(_display)); }
             catch { _overlayUnavailable = true; }
@@ -199,7 +198,7 @@ public partial class MainWindow : Window
     }
 
     private bool CanSelectRegion => _controller is not null && _screenCatalog is not null &&
-        _gate.Session.Kind == SessionKind.X11 && _controller.Controls.RegionEnabled &&
+        _gate.AllowsScreenTools && _controller.Controls.RegionEnabled &&
         _controller.Overlay == OverlayMode.Idle && !_previewStart.Pending && _regionSelection.AllowsCommands(_closePending || _closing);
 
     private async void RegionButton_Click(object? sender, RoutedEventArgs e)
@@ -257,7 +256,7 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             _controller?.ReportError(error.Message);
-            if (_controller is null)
+            if (_controller is null && _gate.Recovery != OrphanSweepResult.Blocked)
             {
                 StatusText.Text = "ERROR: " + error.Message;
                 StatusText.Foreground = (IBrush)Avalonia.Application.Current!.Resources["RedBrush"]!;
@@ -320,6 +319,8 @@ public partial class MainWindow : Window
         OverlayStatusText.IsVisible = overlayUnsafe || _overlayUnavailable || _overlays?.Unavailable == true;
         SetprivStatusText.Text = _gate.SetprivWarning;
         SetprivStatusText.IsVisible = _gate.SetprivWarning is not null;
+        RecoveryStatusText.Text = _gate.RecoveryWarning;
+        RecoveryStatusText.IsVisible = _gate.RecoveryWarning is not null;
         if (_controller is null)
         {
             DisableControls();

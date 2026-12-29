@@ -1,6 +1,6 @@
 # Story 5.1: Windows MainWindow adopts RecorderController
 
-Status: review
+Status: done
 
 ## Story
 
@@ -217,7 +217,7 @@ Both windows now use `RecorderController`. The WPF view keeps the native preview
 | 6. Documentation | Updated the architecture and CLAUDE. README commands and controls still apply. |
 | 7. Windows | The user reported W1–W9 and the additional window checks passed on the 5-1 EXE. |
 | 8. Linux | No Linux desktop smoke assigned to this WPF story. |
-| 9. Git | Work remains local on the approved branch. |
+| 9. Git | The user authorized commit `91adc6c`, the branch push, PR #16 and the merge after review. |
 
 ### File List
 
@@ -231,6 +231,7 @@ Both windows now use `RecorderController`. The WPF view keeps the native preview
 
 ## Change Log
 
+- 2026-12-29 — [PR #16](https://github.com/TimmyGray/MyScreenRecorder/pull/16) merged into `main` as `b7a1bf1` after review. Its tree matches the tested `91adc6c`.
 - 2026-12-29 — Agile QA passed. Recorded the user's Windows result and moved 5-1 to `review`.
 - 2026-12-28 — Implemented the Windows binding, corrected both close cases and verified the packaged candidate locally. Requested real Windows acceptance.
 - 2026-12-28 — Started the WPF migration from the reviewed 5-1 plan at `459675d`.

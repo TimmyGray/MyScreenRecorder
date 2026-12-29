@@ -37,6 +37,8 @@ public sealed class LinuxChildProcessLauncher : IChildProcessLauncher
     private readonly List<Process> _unwrapped = new();
     private readonly object _gate = new();
     private readonly string? _setprivPath;
+    private string? _segmentRoot;
+    private string? _segmentFfmpeg;
 
     internal LinuxChildProcessLauncher(string? setprivPath)
     {
@@ -50,6 +52,18 @@ public sealed class LinuxChildProcessLauncher : IChildProcessLauncher
     }
 
     public bool UsesParentDeathSignal => _setprivPath is not null;
+
+    internal void EnableSegmentOwnership(string outputRoot, string ffmpegPath)
+    {
+        _segmentRoot = outputRoot;
+        _segmentFfmpeg = ffmpegPath;
+    }
+
+    public OrphanSweepResult RecoverSegments(string ffmpegPath, string outputRoot)
+    {
+        EnableSegmentOwnership(outputRoot, ffmpegPath);
+        return OrphanFfmpegSweep.Run(ffmpegPath, outputRoot, _setprivPath);
+    }
 
     public static LinuxChildProcessLauncher Create()
     {
@@ -72,6 +86,11 @@ public sealed class LinuxChildProcessLauncher : IChildProcessLauncher
         if (!Path.IsPathRooted(start.FileName))
         {
             throw new ArgumentException("FileName must be an absolute path: " + start.FileName, nameof(process));
+        }
+
+        if (_segmentRoot is not null && _segmentFfmpeg is not null)
+        {
+            SegmentOwnership.Mark(start, _segmentRoot, _segmentFfmpeg);
         }
 
         if (_setprivPath is not null)

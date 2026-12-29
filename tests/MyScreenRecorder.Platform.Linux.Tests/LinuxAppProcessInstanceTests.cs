@@ -112,6 +112,74 @@ public sealed partial class LinuxAppProcessTests
     }
 
     [Fact]
+    public async Task Startup_recovers_a_marked_segment_under_the_lock_before_the_first_ffmpeg_query()
+    {
+        var binary = Path.Combine(AppDirectory(), "ffmpeg");
+        Assert.SkipUnless(File.Exists(binary) && File.Exists("/usr/bin/setpriv"), "needs the bundled ffmpeg and /usr/bin/setpriv");
+        Assert.SkipUnless(OnPath("xwininfo") && OnPath("xprop") && OnPath("wmctrl") &&
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) && (await RunXwininfoAsync("-root")).ExitCode == 0,
+            "needs a reachable X11 display, xwininfo, xprop and wmctrl");
+        var start = CreateStartInfo(e =>
+        {
+            Set(e, "XDG_SESSION_TYPE", "x11");
+            Set(e, "WAYLAND_DISPLAY", null);
+        });
+        var home = start.Environment["HOME"]!;
+        var parts = Directory.CreateDirectory(Path.Combine(home, "Videos/MyScreenRecorder/.parts/2026-12-29_01-02-03"));
+        var segment = Path.Combine(parts.FullName, "seg_000.mkv");
+        var log = Path.Combine(home, "launches");
+        LinuxChildProcessLauncherTests.WriteExecutable(Path.Combine(home, "setpriv"), """
+            #!/bin/sh
+            if [ "$2" = KILL ]; then
+                state=exited
+                if [ -e "/proc/$FIXTURE_PID/status" ]; then state=running; fi
+                for arg do last=$arg; done
+                echo "$last $state" >> "$HOME/launches"
+            fi
+            exec /usr/bin/setpriv "$@"
+            """ + "\n");
+        start.Environment["PATH"] = home + ":" + start.Environment["PATH"];
+        using var owner = Process.Start(new ProcessStartInfo("/bin/true") { UseShellExecute = false })!;
+        owner.WaitForExit();
+        var source = new ProcessStartInfo(binary)
+        {
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            ArgumentList = { "-loglevel", "error", "-re", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=10", "-t", "30",
+                "-c:v", "libx264", segment },
+        };
+        source.Environment[SegmentOwnership.Marker] = "v1:" + owner.Id;
+        using var child = Process.Start(source)!;
+        try
+        {
+            var token = TestContext.Current.CancellationToken;
+            var exit = child.WaitForExitAsync(token);
+            for (var i = 0; i < 100 && !child.HasExited && !File.Exists(segment); i++) await Task.Delay(50, token);
+            Assert.True(File.Exists(segment));
+            Assert.False(child.HasExited);
+            start.Environment["FIXTURE_PID"] = child.Id.ToString();
+            using (var occupied = OccupyInstanceAddress())
+            using (var rejected = Process.Start(start)!) await AssertOccupiedExitAsync(rejected);
+            Assert.False(child.HasExited);
+            Assert.False(File.Exists(log));
+            using var app = Process.Start(start)!;
+            try
+            {
+                var window = await WaitForOwnWindow(app.Id);
+                Assert.Equal(new[] { "-devices exited", "-protocols exited" }, File.ReadLines(log).Take(2));
+                await exit.WaitAsync(TimeSpan.FromSeconds(2), token);
+                Assert.Equal(0, child.ExitCode);
+                Assert.True(new FileInfo(segment).Length > 0);
+                Assert.Equal(0, (await RunToolAsync("wmctrl", "-i", "-c", window.Id)).ExitCode);
+                await app.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(10), token);
+                Assert.Equal(0, app.ExitCode);
+            }
+            finally { if (!app.HasExited) { app.Kill(entireProcessTree: true); app.WaitForExit(); } }
+        }
+        finally { if (!child.HasExited) { child.Kill(); child.WaitForExit(); } }
+    }
+
+    [Fact]
     public async Task Simultaneous_launches_have_exactly_one_owner()
     {
         Assert.SkipUnless(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")), "needs an X11 session (DISPLAY)");
