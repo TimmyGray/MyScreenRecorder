@@ -42,10 +42,12 @@ public partial class MainWindow : Window
     private bool _overlayUnavailable;
     private bool _uiReady;
     private readonly PreviewStartTransition _previewStart = new();
+    private readonly OpenOperation _openOperation;
 
     public MainWindow()
     {
         InitializeComponent();
+        _openOperation = new OpenOperation(OutputFolderOpener.SelectAsync, OutputFolderOpener.Open, ReportOpenError, SyncOpenButton);
         _gate = new LinuxStartupGate(new SessionCheckResult(SessionKind.X11, null), null, true);
         _uiReady = true;
     }
@@ -247,20 +249,29 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OpenButton_Click(object? sender, RoutedEventArgs e)
+    private async void OpenButton_Click(object? sender, RoutedEventArgs e)
     {
+        if (_closePending || _closing || _openOperation.Pending) return;
         try
         {
-            OutputFolderOpener.Open(AppPaths.OutputFolder);
+            var target = _controller?.LastFile;
+            await _openOperation.RunAsync(target, AppPaths.OutputFolder);
         }
         catch (Exception error)
         {
-            _controller?.ReportError(error.Message);
-            if (_controller is null && _gate.Recovery != OrphanSweepResult.Blocked)
-            {
-                StatusText.Text = "ERROR: " + error.Message;
-                StatusText.Foreground = (IBrush)Avalonia.Application.Current!.Resources["RedBrush"]!;
-            }
+            if (!_closePending && !_closing) ReportOpenError(error);
+        }
+    }
+
+    private void SyncOpenButton() => OpenButton.IsEnabled = !_closePending && !_closing && !_openOperation.Pending;
+
+    private void ReportOpenError(Exception error)
+    {
+        _controller?.ReportError(error.Message);
+        if (_controller is null && _gate.Recovery != OrphanSweepResult.Blocked)
+        {
+            StatusText.Text = "ERROR: " + error.Message;
+            StatusText.Foreground = (IBrush)Avalonia.Application.Current!.Resources["RedBrush"]!;
         }
     }
 
@@ -269,7 +280,9 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         if (_closing) return;
         e.Cancel = true;
+        if (_closePending) return;
         _closePending = true;
+        _openOperation.Invalidate();
         _previewStart.Invalidate();
         var selection = _regionSelection.Invalidate();
         selection?.Cancel();
@@ -292,6 +305,7 @@ public partial class MainWindow : Window
         base.OnClosed(e);
         _opened = false;
         _closePending = true;
+        _openOperation.Invalidate();
         _previewStart.Invalidate();
         var selection = _regionSelection.Invalidate();
         selection?.Cancel();
@@ -313,6 +327,7 @@ public partial class MainWindow : Window
         if (_controller is not null && _recording is not null && _screenCatalog is not null)
             _overlays?.Update(_opened && !_closePending && !_closing && !_previewStart.Pending && _regionSelection.Current is null && WindowState != WindowState.Minimized,
                 _recording.State, _controller.Overlay, _controller.Target, _screenCatalog.Monitors);
+        SyncOpenButton();
         var overlayUnsafe = _overlays?.Unsafe == true;
         OverlayStatusText.Text = overlayUnsafe ? "ERROR: Could not hide X11 overlays" : "WARNING: X11 overlays unavailable";
         OverlayStatusText.Foreground = (IBrush)Avalonia.Application.Current!.Resources[overlayUnsafe ? "RedBrush" : "YellowBrush"]!;

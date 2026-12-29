@@ -63,9 +63,11 @@ cd "$package_dir"
 - **Recording and live preview** — `setpriv` with `--pdeathsig` and `/bin/sh`.
 - **Monitor numbers and REGION borders** — libXext and SHAPE input support 1.1 or later. If indicators are unavailable and the app confirms they are gone, it warns you and keeps recording available when the other requirements are met. If removal is uncertain, it blocks starting a recording.
 - **Audio** — PulseAudio or PipeWire with PulseAudio compatibility, `libpulse-simple.so.0` and JSON-capable `pactl`.
-- **OPEN** — `xdg-open` to open the recordings folder.
+- **OPEN** — Install `xdg-open` for opening the recordings folder. File selection also needs a desktop file manager that supports `org.freedesktop.FileManager1.ShowItems` on the session bus.
 
 Recordings normally go to `~/Videos/MyScreenRecorder`. Settings are stored in `$XDG_CONFIG_HOME/MyScreenRecorder/settings.json` (usually `~/.config/MyScreenRecorder/settings.json`).
+
+After STOP, press **OPEN** to highlight the saved file in its folder. The app remembers that file until you start another recording or restart the app. If there is no saved file to select or the file is gone, OPEN takes you straight to the folder. If selection fails or the app gets no reply within two seconds, it tries to open the folder automatically. A delayed response may leave you with two windows.
 
 ### Restarting after a crash
 

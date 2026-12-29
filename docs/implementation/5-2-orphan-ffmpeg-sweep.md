@@ -1,6 +1,6 @@
 # Story 5.2: Orphan ffmpeg sweep
 
-Status: review
+Status: done
 
 ## Story
 
@@ -286,7 +286,7 @@ The Debug solution build reported no warnings or errors. The local self-containe
 | 6. Documentation | Updated the Linux architecture, README and CLAUDE. |
 | 7. Windows | Not applicable. Windows and Core are unchanged. |
 | 8. Linux | L8 passed before any recovery pass. |
-| 9. Git | Work remains local on the approved branch. |
+| 9. Git | The user authorized commit `e4b2825`, the branch push, PR #17 and the merge after review. |
 
 ### File List
 
@@ -318,6 +318,7 @@ The Debug solution build reported no warnings or errors. The local self-containe
 
 ## Change Log
 
+- 2026-12-29 — [PR #17](https://github.com/TimmyGray/MyScreenRecorder/pull/17) merged into `main` as `e4cd4e6` after review. Its tree matches the tested `e4b2825`.
 - 2026-12-29 — Closed QA-1 and QA-2 after the isolated failure controls and Linux retest. Returned 5-2 to review.
 - 2026-12-29 — Reopened QA-1 and QA-2 on the reviewed working tree at `b7a1bf1`. Verify shell readiness and the owner and stdin checks after opening the writer, then repeat Agile QA.
 - 2026-12-29 — Agile QA recorded the Debug and Release results and opened QA-1 and QA-2. The story remains in review.

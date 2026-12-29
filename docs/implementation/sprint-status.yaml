@@ -27,8 +27,8 @@ development_status:
   epic-4-retrospective: optional
   epic-5: in-progress
   5-1-windows-adopts-recorder-controller: done    # Windows WPF; QA passed, user confirmed W1–W9 and window checks on d7eeda43; PR #16 merged 2026-12-29
-  5-2-orphan-ffmpeg-sweep: review                # Linux. QA-1 and QA-2 closed. Agile QA and L8 passed with private PipeWire.
-  5-3-open-selects-file: backlog
+  5-2-orphan-ffmpeg-sweep: done                  # Linux. QA-1 and QA-2 closed. QA and L8 passed. PR #17 merged 2026-12-29.
+  5-3-open-selects-file: review                  # Linux UI. Selection and folder fallback verified. Extended L9 passed with Nemo.
   5-4-desktop-file-and-icon: backlog
   5-5-libpulse-introspection: backlog
   5-6-pin-windows-ffmpeg: backlog
