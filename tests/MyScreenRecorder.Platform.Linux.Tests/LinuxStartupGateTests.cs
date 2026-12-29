@@ -15,6 +15,7 @@ public sealed class LinuxStartupGateTests
         Assert.False(gate.CanStart(false));
         Assert.Null(gate.StatusOverride);
         Assert.Null(gate.SetprivWarning);
+        Assert.Null(gate.RecoveryWarning);
     }
 
     [Fact]
@@ -95,6 +96,40 @@ public sealed class LinuxStartupGateTests
         Assert.False(Gate(SessionKind.NoDisplay).CanPreview);
         Assert.False(Gate(capabilityError: "ERROR: capability").CanPreview);
         Assert.False(Gate(parentDeathSignal: false).CanPreview);
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "ERROR: capability")]
+    public void Confirmed_survivor_blocks_capture_and_overrides_capability_diagnostics(bool wrapped, string? error)
+    {
+        var gate = new LinuxStartupGate(new SessionCheckResult(SessionKind.X11, null), error, wrapped, OrphanSweepResult.Blocked);
+
+        Assert.Equal("ERROR: Previous recording may still be active. Restart MyScreenRecorder.", gate.StatusOverride);
+        Assert.Equal(StatusSeverity.Error, gate.OverrideSeverity);
+        Assert.Null(gate.RecoveryWarning);
+        Assert.Equal(wrapped ? null : LinuxChildProcessLauncher.SetprivMissingWarning, gate.SetprivWarning);
+        Assert.False(gate.CanPreview);
+        Assert.False(gate.AllowsScreenTools);
+        Assert.False(gate.CanStart(true));
+        Assert.False(MainWindow.CanStartRecording(gate, true, true));
+    }
+
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(false, null, false)]
+    [InlineData(true, "ERROR: capability", false)]
+    public void Incomplete_inspection_preserves_ordinary_eligibility_and_other_diagnostics(bool wrapped, string? error, bool eligible)
+    {
+        var gate = new LinuxStartupGate(new SessionCheckResult(SessionKind.X11, null), error, wrapped, OrphanSweepResult.Incomplete);
+
+        Assert.Equal("WARNING: Could not check for a previous recording.", gate.RecoveryWarning);
+        Assert.Equal(error, gate.StatusOverride);
+        Assert.Equal(wrapped ? null : LinuxChildProcessLauncher.SetprivMissingWarning, gate.SetprivWarning);
+        Assert.True(gate.AllowsScreenTools);
+        Assert.Equal(eligible, gate.CanPreview);
+        Assert.Equal(eligible, MainWindow.CanStartRecording(gate, true, true));
+        Assert.False(MainWindow.CanStartRecording(gate, true, false));
     }
 
     private static LinuxStartupGate Gate(SessionKind kind = SessionKind.X11, string? capabilityError = null, bool parentDeathSignal = true)

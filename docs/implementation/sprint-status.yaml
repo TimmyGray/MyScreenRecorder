@@ -26,8 +26,8 @@ development_status:
   4-2-release-workflow: done                      # Build; PR #15 merged 2026-12-28, both GitHub scenarios verified, user confirmed W1–W9 on v1.2.0-rc.2; needs 4-1
   epic-4-retrospective: optional
   epic-5: in-progress
-  5-1-windows-adopts-recorder-controller: review         # Windows WPF; QA passed 2026-12-29, user confirmed W1–W9 and window checks on d7eeda43; needs 1-4
-  5-2-orphan-ffmpeg-sweep: backlog
+  5-1-windows-adopts-recorder-controller: done    # Windows WPF; QA passed, user confirmed W1–W9 and window checks on d7eeda43; PR #16 merged 2026-12-29
+  5-2-orphan-ffmpeg-sweep: review                # Linux. QA-1 and QA-2 closed. Agile QA and L8 passed with private PipeWire.
   5-3-open-selects-file: backlog
   5-4-desktop-file-and-icon: backlog
   5-5-libpulse-introspection: backlog

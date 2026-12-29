@@ -67,4 +67,11 @@ cd "$package_dir"
 
 Recordings normally go to `~/Videos/MyScreenRecorder`. Settings are stored in `$XDG_CONFIG_HOME/MyScreenRecorder/settings.json` (usually `~/.config/MyScreenRecorder/settings.json`).
 
+### Restarting after a crash
+
+On X11 the app checks once for a recording left running by a previous instance. It allows up to two seconds for recovery, including time for ffmpeg to finish on its own. It can ask a marked recording to quit only when the previous owner is gone, the user, namespaces, ffmpeg file and recording folder match, and the original input pipe is still available. Older unmarked recordings are left alone. Recovery leaves your files in place. Check the hidden `.parts` folder for unfinished recordings.
+
+- **Could not check for a previous recording** means inspection was incomplete. Check for an earlier capture before using REC. The warning alone leaves the controls available.
+- **Previous recording may still be active** means the app could not confirm that an earlier capture or its launch has ended. REC, preview, REGION and monitor indicators stay off. Check the previous recording, wait for it to finish and restart MyScreenRecorder to check again.
+
 The package uses this [FFmpeg build](https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-10-31-12-59), based on [n9.0.2](https://github.com/FFmpeg/FFmpeg/tree/n9.0.2) at [revision 7adfbe40dc](https://github.com/FFmpeg/FFmpeg/commit/7adfbe40dcde598f93a6963d2f7b22cd75202ccc). The archive includes its GPLv3 license in `LICENSE-ffmpeg.txt`.

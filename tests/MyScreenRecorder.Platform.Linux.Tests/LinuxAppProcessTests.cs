@@ -14,8 +14,12 @@ namespace MyScreenRecorder.Platform.Linux.Tests;
 
 [Trait("Category", "Integration")]
 [Collection(typeof(IntegrationCollection))]
-public sealed partial class LinuxAppProcessTests
+public sealed partial class LinuxAppProcessTests : IDisposable
 {
+    private DirectoryInfo? _defaultHome;
+
+    public void Dispose() => _defaultHome?.Delete(true);
+
     private const string NoDisplayMessage = "ERROR: DISPLAY is not set. MyScreenRecorder needs an Xorg (X11) session.";
     private const string WindowTitle = "MY SCREEN RECORDER";
 
@@ -230,7 +234,7 @@ public sealed partial class LinuxAppProcessTests
         }
     }
 
-    private static ProcessStartInfo CreateStartInfo(Action<IDictionary<string, string?>> edit, string? directory = null)
+    private ProcessStartInfo CreateStartInfo(Action<IDictionary<string, string?>> edit, string? directory = null)
     {
         directory ??= AppDirectory();
         var executable = Path.Combine(directory, "MyScreenRecorder");
@@ -246,6 +250,15 @@ public sealed partial class LinuxAppProcessTests
         start.Environment.Remove("DOTNET_ROOT_X64");
         start.Environment["DOTNET_ROOT"] = dotnetRoot;
         edit(start.Environment);
+        // Even a display expected to be unreachable could start a real window and run recovery.
+        if (!start.Environment.TryGetValue("HOME", out var home) || string.IsNullOrEmpty(home) || home == Environment.GetEnvironmentVariable("HOME"))
+        {
+            _defaultHome ??= Directory.CreateTempSubdirectory("msr-app-");
+            _defaultHome.CreateSubdirectory("Videos");
+            start.Environment["HOME"] = _defaultHome.FullName;
+            start.Environment["XDG_CONFIG_HOME"] = _defaultHome.CreateSubdirectory(".config").FullName;
+        }
+        start.Environment.Remove("XDG_VIDEOS_DIR");
         return start;
     }
 

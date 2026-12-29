@@ -3,7 +3,9 @@ using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using MyScreenRecorder.Audio;
@@ -16,8 +18,45 @@ namespace MyScreenRecorder.Platform.Linux.TestHost;
 
 internal static class Program
 {
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PollFd { internal int Fd; internal short Events; internal short Returned; }
+    [DllImport("libc", EntryPoint = "dup2", SetLastError = true)]
+    private static extern int Dup2(int oldFd, int newFd);
+    [DllImport("libc", EntryPoint = "poll", SetLastError = true)]
+    private static extern int Poll(ref PollFd fds, nuint count, int timeout);
+
     public static int Main(string[] args)
     {
+        if (args[0] == "pipe-quit")
+        {
+            Console.WriteLine("READY");
+            var input = Console.ReadLine();
+            Console.WriteLine(input == "q" ? "QUIT" : "OTHER");
+            return input == "q" ? 0 : 4;
+        }
+        if (args[0] == "pipe-swap")
+        {
+            Console.WriteLine("READY");
+            if (Console.ReadLine() != "swap") return 2;
+            using var pipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.None);
+            if (Dup2(pipe.SafePipeHandle.DangerousGetHandle().ToInt32(), 0) != 0) return 3;
+            Console.WriteLine("SWAPPED");
+            var fd = new PollFd { Fd = 0, Events = 1 };
+            var result = Poll(ref fd, 1, 2200);
+            Console.WriteLine(result == 0 ? "EMPTY" : "DATA");
+            return result == 0 ? 0 : 4;
+        }
+        if (args[0] == "pipe-broken")
+        {
+            var pipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.None);
+            var fd = pipe.ClientSafePipeHandle.DangerousGetHandle().ToInt32();
+            using var pinned = LinuxProcessProbe.PinPipe("/proc/self/fd/" + fd);
+            if (pinned is null) return 2;
+            using var writer = pinned.OpenWriter();
+            if (writer is null) return 2;
+            pipe.Dispose();
+            return writer.WriteQuit() ? 3 : 0;
+        }
         return args[0] == "segment" ? RunSegment(args) : RunChild(args);
     }
 
@@ -27,6 +66,7 @@ internal static class Program
         {
             "wrapped" => LinuxChildProcessLauncher.Create(),
             "fallback" => new LinuxChildProcessLauncher(null),
+            "fallback-marked" => new LinuxChildProcessLauncher(null),
             _ => throw new ArgumentException("first argument: wrapped, fallback or segment"),
         };
         if (args[0] == "wrapped" && !launcher.UsesParentDeathSignal)
@@ -42,7 +82,8 @@ internal static class Program
         }
 
         var start = new ProcessStartInfo(args[1]) { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (var argument in args.Skip(2))
+        if (args[0] == "fallback-marked") launcher.EnableSegmentOwnership(args[2], args[1]);
+        foreach (var argument in args.Skip(args[0] == "fallback-marked" ? 3 : 2))
         {
             start.ArgumentList.Add(argument);
         }

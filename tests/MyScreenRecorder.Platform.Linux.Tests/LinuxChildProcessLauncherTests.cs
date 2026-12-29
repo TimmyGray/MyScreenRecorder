@@ -26,6 +26,25 @@ public sealed class LinuxChildProcessLauncherTests
         return new Process { StartInfo = start };
     }
 
+    [Fact]
+    public void OptedInLauncherMarksOnlySegmentWithoutChangingArguments()
+    {
+        var launcher = new LinuxChildProcessLauncher(null);
+        launcher.EnableSegmentOwnership("/tmp/output", "/bin/sh");
+        var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true };
+        start.Environment[SegmentOwnership.Marker] = "old";
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add("printf '%s\\n%s' \"$MSR_SEGMENT_OWNER\" \"$1\"");
+        start.ArgumentList.Add("sh");
+        start.ArgumentList.Add("/tmp/output/.parts/2026-12-29_01-02-03/seg_000.mkv");
+        using var process = new Process { StartInfo = start };
+        launcher.Start(process);
+        var output = process.StandardOutput.ReadToEnd().Split('\n');
+        Assert.True(process.WaitForExit(5000));
+        Assert.Equal("v1:" + Environment.ProcessId, output[0]);
+        Assert.Equal("/tmp/output/.parts/2026-12-29_01-02-03/seg_000.mkv", output[1]);
+    }
+
     private static Process Shell(string script)
     {
         var start = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
