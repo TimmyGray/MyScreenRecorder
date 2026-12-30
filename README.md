@@ -45,7 +45,7 @@ On Windows, double-click `dist\MyScreenRecorder.exe`.
 
 ## Linux build and run
 
-If you already have the archive, extract it into an empty directory, keep `ffmpeg` beside `MyScreenRecorder` and run `./MyScreenRecorder` from there. The archive includes the .NET runtime.
+If you already have the archive, extract it into an empty directory, keep `ffmpeg` beside `MyScreenRecorder` and run `./MyScreenRecorder` from there. The archive includes the .NET runtime. Direct startup needs no menu setup or menu tool.
 
 To build from source on x86-64 Linux, use the .NET 10 SDK, Bash, curl, GNU tar with xz and gzip, coreutils (including `sha256sum`), `cmp` from diffutils, util-linux `setpriv` with `--pdeathsig`, and `/bin/sh`. Each build downloads FFmpeg and verifies its SHA-256 before extraction. A clean build also needs NuGet access. The script downloads the font only if the local copy is missing.
 
@@ -55,6 +55,63 @@ package_dir=$(mktemp -d)
 tar -xzf dist/MyScreenRecorder-linux-x64.tar.gz -C "$package_dir"
 cd "$package_dir"
 ./MyScreenRecorder
+```
+
+### Applications menu
+
+The archive also contains `io.github.timmygray.MyScreenRecorder.desktop` and the matching `io.github.timmygray.MyScreenRecorder.png` icon. Extracting it outside the applications directory does not register a menu entry. To add one for your account, install `desktop-file-utils`, extract to a separate persistent directory such as `~/Apps/MyScreenRecorder` and run this Bash block from that directory. Keep the executable, `ffmpeg` and icon together.
+
+The recipe supports spaces but rejects control characters, double quotes, backslashes, dollar signs, backticks, percent signs and equals signs in the extraction path. Move the folder to a supported path if needed.
+
+```bash
+(
+  set -e
+  package_dir=$PWD
+  entry=io.github.timmygray.MyScreenRecorder.desktop
+  icon=io.github.timmygray.MyScreenRecorder.png
+  data_dir=${XDG_DATA_HOME:-$HOME/.local/share}
+  case $package_dir in
+    *[[:cntrl:]]*|*'"'*|*'\'*|*'$'*|*'`'*|*'%'*|*'='*)
+      echo 'Unsupported extraction path. Move the folder and retry.' >&2
+      exit 1
+      ;;
+  esac
+  if [[ $data_dir != /* || ! -x $package_dir/MyScreenRecorder ||
+        ! -x $package_dir/ffmpeg || ! -s $package_dir/$entry ||
+        ! -s $package_dir/$icon ]]; then
+    echo 'Invalid data directory or missing package files.' >&2
+    exit 1
+  fi
+  if [[ -L $data_dir || -L $data_dir/applications ||
+        -L $data_dir/applications/$entry ]]; then
+    echo 'Symlink destination refused.' >&2
+    exit 1
+  fi
+  if [[ $package_dir/$entry -ef $data_dir/applications/$entry ]]; then
+    echo 'Use a separate extraction directory and retry.' >&2
+    exit 1
+  fi
+  mkdir -p -- "$data_dir/applications"
+  if [[ ! -O $data_dir || ! -O $data_dir/applications ]]; then
+    echo 'Data directory must belong to you.' >&2
+    exit 1
+  fi
+  env -u DESKTOP_FILE_VENDOR desktop-file-install --dir="$data_dir/applications" --mode=0644 \
+    --set-key=Exec --set-value="\"$package_dir/MyScreenRecorder\"" \
+    --set-icon="$package_dir/$icon" "$package_dir/$entry"
+)
+```
+
+Repeating the block after moving the folder updates the same launcher. To remove the launcher without removing the extracted files, settings or recordings, run the following. It recognizes the installed copy by its quoted absolute executable path and leaves it alone if a `MyScreenRecorder` file is beside it in the applications directory.
+
+```bash
+data_dir=${XDG_DATA_HOME:-$HOME/.local/share}
+entry="$data_dir/applications/io.github.timmygray.MyScreenRecorder.desktop"
+if [[ $data_dir == /* && -f $entry && ! -L $entry &&
+      ! -e $data_dir/applications/MyScreenRecorder && ! -L $data_dir/applications/MyScreenRecorder ]] &&
+   grep -Eq '^Exec="/.*/MyScreenRecorder"$' "$entry"; then
+  rm -- "$entry"
+fi
 ```
 
 ### Linux requirements

@@ -59,6 +59,13 @@ printf 'tar %s\n' "$1" >> "$LOG"
 if [[ ${FAIL:-} == archive && $1 == -czf ]]; then exit 1; fi
 exec /bin/tar "$@"
 STUB
+cat > "$tmp/bin/install" <<'STUB'
+#!/usr/bin/env bash
+for arg in "$@"; do
+  if [[ -n ${FAIL_ASSET:-} && $arg == "$FAIL_ASSET" ]]; then echo "failed staging $arg" >&2; exit 1; fi
+done
+exec /usr/bin/install "$@"
+STUB
 chmod +x "$tmp/bin/"*
 set_digest() {
   local digest
@@ -86,6 +93,8 @@ if ! grep -qi checksum "$tmp/err"; then echo 'missing checksum diagnostic' >&2; 
 echo 'tamper check passed'
 set_digest "$FIXTURE"
 printf readme > "$tmp/repo/README.md"
+mkdir -p "$tmp/repo/packaging/linux"
+cp "$root"/packaging/linux/io.github.timmygray.MyScreenRecorder.{desktop,png} "$tmp/repo/packaging/linux/"
 for stage in download test publish archive wrong-published wrong-installed; do
   export FAIL=$stage
   expect_failure "$stage"
@@ -108,17 +117,43 @@ done
 PATH="$tmp/bin:$PATH" bash "$tmp/repo/build.sh" > "$tmp/out" 2> "$tmp/err"
 grep -q 'WARNING: font download failed' "$tmp/err"
 [[ ! -e "$tmp/repo/src/MyScreenRecorder/Assets/PressStart2P-Regular.ttf" ]]
+[[ $(find "$tmp/repo/dist/linux" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort) == $'MyScreenRecorder\nffmpeg' ]]
+expected_members=$'LICENSE-ffmpeg.txt\nMyScreenRecorder\nREADME.md\nffmpeg\nio.github.timmygray.MyScreenRecorder.desktop\nio.github.timmygray.MyScreenRecorder.png'
+[[ $(/bin/tar -tzf "$tmp/repo/dist/MyScreenRecorder-linux-x64.tar.gz" | LC_ALL=C sort) == "$expected_members" ]] || { echo 'incorrect archive members' >&2; exit 1; }
 mkdir "$tmp/package"
 /bin/tar -xpzf "$tmp/repo/dist/MyScreenRecorder-linux-x64.tar.gz" -C "$tmp/package"
-[[ $(find "$tmp/package" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort) == $'LICENSE-ffmpeg.txt\nMyScreenRecorder\nREADME.md\nffmpeg' ]]
+[[ $(find "$tmp/package" -mindepth 1 -maxdepth 1 -printf '%f\n' | LC_ALL=C sort) == "$expected_members" ]]
 for file in MyScreenRecorder ffmpeg; do [[ -f $tmp/package/$file && ! -L $tmp/package/$file && $(stat -c %a "$tmp/package/$file") == 755 ]]; done
-for file in README.md LICENSE-ffmpeg.txt; do [[ -f $tmp/package/$file && ! -L $tmp/package/$file && $(stat -c %a "$tmp/package/$file") == 644 ]]; done
+for file in README.md LICENSE-ffmpeg.txt io.github.timmygray.MyScreenRecorder.desktop io.github.timmygray.MyScreenRecorder.png; do [[ -f $tmp/package/$file && ! -L $tmp/package/$file && $(stat -c %a "$tmp/package/$file") == 644 ]]; done
 printf app | cmp - "$tmp/package/MyScreenRecorder"
 cmp "$tmp/input/$asset/bin/ffmpeg" "$tmp/package/ffmpeg"
 cmp "$tmp/repo/README.md" "$tmp/package/README.md"
 cmp "$tmp/input/$asset/LICENSE.txt" "$tmp/package/LICENSE-ffmpeg.txt"
+for ext in desktop png; do cmp "$root/packaging/linux/io.github.timmygray.MyScreenRecorder.$ext" "$tmp/package/io.github.timmygray.MyScreenRecorder.$ext"; done
 echo 'failure and font checks passed'
 cp "$tmp/repo/dist/MyScreenRecorder-linux-x64.tar.gz" "$tmp/previous.tar.gz"
+for ext in desktop png; do
+  path="$tmp/repo/packaging/linux/io.github.timmygray.MyScreenRecorder.$ext"
+  for kind in missing empty symlink staging; do
+    rm -f "$path"
+    case $kind in
+      empty) : > "$path" ;;
+      symlink) ln -s "$root/packaging/linux/io.github.timmygray.MyScreenRecorder.$ext" "$path" ;;
+      staging) cp "$root/packaging/linux/io.github.timmygray.MyScreenRecorder.$ext" "$path" ;;
+    esac
+    if [[ $kind == staging ]]; then export FAIL_ASSET="packaging/linux/io.github.timmygray.MyScreenRecorder.$ext"; fi
+    expect_failure "$ext $kind"
+    unset FAIL_ASSET
+    if [[ $kind == staging ]]; then
+      grep -Fxq "failed staging packaging/linux/io.github.timmygray.MyScreenRecorder.$ext" "$tmp/err"
+    else
+      grep -Fxq "ERROR: invalid asset: packaging/linux/io.github.timmygray.MyScreenRecorder.$ext" "$tmp/err"
+    fi
+    cmp "$tmp/previous.tar.gz" "$tmp/repo/dist/MyScreenRecorder-linux-x64.tar.gz"
+    rm -f "$path"
+    cp "$root/packaging/linux/io.github.timmygray.MyScreenRecorder.$ext" "$path"
+  done
+done
 for kind in empty symlink; do
   rm "$tmp/input/$asset/bin/ffprobe"
   if [[ $kind == empty ]]; then : > "$tmp/input/$asset/bin/ffprobe"; else ln -s ffmpeg "$tmp/input/$asset/bin/ffprobe"; fi
@@ -143,3 +178,56 @@ ln -s "$tmp/repo/dist/owned-linux" "$tmp/repo/dist/linux"
 expect_failure "symlinked publish directory"
 grep -q 'dist and dist/linux' "$tmp/err"
 echo 'publish preservation and symlink checks passed'
+
+awk -v dir="$tmp" '
+  /^### Applications menu/ { section=1; next }
+  section && /^### / { exit }
+  section && /^```bash$/ { block++; inblock=1; next }
+  section && /^```$/ { inblock=0 }
+  section && inblock && block <= 2 { print > (dir (block == 1 ? "/menu-setup.sh" : "/menu-remove.sh")) }
+' "$root/README.md"
+cat > "$tmp/bin/desktop-file-install" <<'STUB'
+#!/usr/bin/env bash
+[[ ! ${DESKTOP_FILE_VENDOR+x} ]] || exit 1
+for arg in "$@"; do case $arg in --dir=*) dir=${arg#*=} ;; --set-value=*) value=${arg#*=} ;; --set-icon=*) icon=${arg#*=} ;; *) source=$arg ;; esac; done
+printf '[Desktop Entry]\nExec=%s\nIcon=%s\n' "$value" "$icon" > "$dir/$(basename "$source")"
+STUB
+chmod +x "$tmp/bin/desktop-file-install"
+entry=io.github.timmygray.MyScreenRecorder.desktop
+mkdir -p "$tmp/profile/.local/share/applications"
+export HOME="$tmp/profile"
+unset XDG_DATA_HOME
+menu="$HOME/.local/share/applications"
+cp -a "$tmp/package/." "$menu/"
+ln -s "$menu" "$tmp/menu-alias"
+cp -a "$tmp/package" "$tmp/hardlink-package"
+rm "$tmp/hardlink-package/$entry"
+ln "$menu/$entry" "$tmp/hardlink-package/$entry"
+for directory in "$menu" "$tmp/menu-alias" "$tmp/hardlink-package"; do
+  if (cd -L "$directory" && bash "$tmp/menu-setup.sh") > "$tmp/menu-out" 2>&1; then
+    echo "same-file menu setup accepted: $directory" >&2; exit 1
+  fi
+  grep -qi 'separate extraction directory' "$tmp/menu-out"
+  cmp "$tmp/package/$entry" "$menu/$entry"
+done
+(cd "$tmp" && bash "$tmp/menu-remove.sh")
+cmp "$root/packaging/linux/$entry" "$menu/$entry"
+printf '[Desktop Entry]\nExec="%s/MyScreenRecorder"\n' "$menu" > "$menu/$entry"
+cp "$menu/$entry" "$tmp/legacy-entry"
+(cd "$tmp" && bash "$tmp/menu-remove.sh")
+cmp "$tmp/legacy-entry" "$menu/$entry"
+rm "$menu/MyScreenRecorder" "$menu/ffmpeg" "$menu/io.github.timmygray.MyScreenRecorder.png"
+printf unrelated > "$tmp/unrelated"
+cp "$tmp/unrelated" "$menu/$entry"
+(cd "$tmp" && bash "$tmp/menu-remove.sh")
+cmp "$tmp/unrelated" "$menu/$entry"
+cp "$tmp/package/$entry" "$menu/$entry"
+(cd "$tmp/package" && DESKTOP_FILE_VENDOR=unexpected bash "$tmp/menu-setup.sh")
+grep -Fq "Exec=\"$tmp/package/MyScreenRecorder\"" "$menu/$entry"
+cmp "$root/packaging/linux/$entry" "$tmp/package/$entry"
+mv "$tmp/package" "$tmp/moved"
+(cd "$tmp/moved" && bash "$tmp/menu-setup.sh")
+grep -Fq "Exec=\"$tmp/moved/MyScreenRecorder\"" "$menu/$entry"
+(cd "$tmp" && bash "$tmp/menu-remove.sh")
+[[ ! -e $menu/$entry && -s $tmp/moved/$entry ]]
+echo 'menu setup and removal checks passed'

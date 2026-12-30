@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=MyScreenRecorder
+Exec=MyScreenRecorder
+Icon=io.github.timmygray.MyScreenRecorder
+Terminal=false
+Categories=AudioVideo;Video;Recorder;

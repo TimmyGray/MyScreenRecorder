@@ -68,8 +68,18 @@ install -m 755 "$tmp/publish/ffmpeg" "$tmp/payload/ffmpeg"
 install -m 644 README.md "$tmp/payload/README.md"
 install -m 644 "$tmp/extract/$asset/LICENSE.txt" "$tmp/payload/LICENSE-ffmpeg.txt"
 
+assets=(io.github.timmygray.MyScreenRecorder.{desktop,png})
+for name in "${assets[@]}"; do
+    file="packaging/linux/$name"
+    if [[ ! -f $file || -L $file || ! -s $file ]]; then
+        echo "ERROR: invalid asset: $file" >&2
+        exit 1
+    fi
+    install -m 644 "$file" "$tmp/payload/$name"
+done
+
 archive_tmp=$(mktemp "$root/dist/.MyScreenRecorder-linux-x64.XXXXXXXX")
-tar -czf "$archive_tmp" -C "$tmp/payload" MyScreenRecorder ffmpeg README.md LICENSE-ffmpeg.txt
+tar -czf "$archive_tmp" -C "$tmp/payload" MyScreenRecorder ffmpeg README.md LICENSE-ffmpeg.txt "${assets[@]}"
 install -m 755 -T "$tmp/publish/MyScreenRecorder" dist/linux/MyScreenRecorder
 install -m 755 -T "$tmp/publish/ffmpeg" dist/linux/ffmpeg
 mv -fT -- "$archive_tmp" dist/MyScreenRecorder-linux-x64.tar.gz
