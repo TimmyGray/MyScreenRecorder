@@ -1,6 +1,6 @@
 # Story 5.3: OPEN selects the file
 
-Status: review
+Status: done
 
 ## Story
 
@@ -211,7 +211,7 @@ Test run summary: Passed!
 6. Updated the Linux instructions in README and CLAUDE and the architecture in §§5.12 and 8.
 7. Windows smoke does not apply. Core and WPF are unchanged.
 8. Extended Linux L9 passed on X11 with Nemo.
-9. No commit or push for this story.
+9. The user authorized commit `9efd824`, the branch push and [PR #18](https://github.com/TimmyGray/MyScreenRecorder/pull/18), then approved merging after review. The merge commit is `9ac85a2`.
 
 ### File List
 
@@ -228,6 +228,7 @@ Test run summary: Passed!
 
 ## Change Log
 
+- 2026-12-29 — PR #18 passed review and merged into `main` as `9ac85a2`. The merged tree matches the reviewed commit. Marked 5-3 done.
 - 2026-12-29 — Agile QA verified AC1–AC6 and extended L9, and reproduced the REGION focus failure on the base revision. The story remains in review.
 - 2026-12-29 — Implemented Linux OPEN selection and automatic folder fallback. Completed review fixes, protocol checks and extended L9. Moved 5-3 to review.
 - 2026-12-29 — Started implementation from the approved timeout and close behavior.
