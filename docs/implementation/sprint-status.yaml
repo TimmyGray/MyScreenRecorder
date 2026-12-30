@@ -1,4 +1,4 @@
-# generated: 2026-10-29   last_updated: 2026-12-29
+# generated: 2026-10-29   last_updated: 2026-12-30
 project: MyScreenRecorder
 story_location: docs/implementation
 planning: docs/planning/epics-linux-build.md
@@ -29,8 +29,8 @@ development_status:
   5-1-windows-adopts-recorder-controller: done    # Windows WPF; QA passed, user confirmed W1–W9 and window checks on d7eeda43; PR #16 merged 2026-12-29
   5-2-orphan-ffmpeg-sweep: done                  # Linux. QA-1 and QA-2 closed. QA and L8 passed. PR #17 merged 2026-12-29.
   5-3-open-selects-file: done                    # Linux UI. Extended L9 passed with Nemo. PR #18 merged 2026-12-29.
-  5-4-desktop-file-and-icon: review              # QA-1 closed. Corrected archive and Cinnamon L1 passed on X11.
-  5-5-libpulse-introspection: backlog
+  5-4-desktop-file-and-icon: done                # QA-1 closed. Cinnamon L1 passed on X11. PR #19 merged 2026-12-30.
+  5-5-libpulse-introspection: review             # QA passed 2026-12-30. Native discovery, 500 ms per call. X11 L1/L2/L3/L10 passed with virtual audio.
   5-6-pin-windows-ffmpeg: backlog
   5-7-dotnet11-kill-on-parent-exit: backlog
   5-8-windows-x264-latency: backlog               # only if Windows smoke W3 loses the clap

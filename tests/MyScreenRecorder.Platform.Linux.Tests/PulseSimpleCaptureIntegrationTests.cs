@@ -44,7 +44,7 @@ public sealed class PulseSimpleCaptureIntegrationTests
         }
         Assert.SkipUnless(sourcePresent && !string.IsNullOrEmpty(monitor), "needs a default source and a default sink monitor");
 
-        var catalog = new PactlDeviceCatalog();
+        var catalog = new PulseDeviceCatalog();
         var id = loopback ? catalog.DefaultOutputId() : catalog.DefaultInputId();
         Assert.Equal(loopback ? monitor : sourceName, id);
         Assert.Null(catalog.LastError);

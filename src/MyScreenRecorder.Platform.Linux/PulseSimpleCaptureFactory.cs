@@ -11,7 +11,7 @@ public sealed class PulseSimpleCaptureFactory : IAudioCaptureFactory
     private readonly IPulseSimpleNative _native;
 
     public PulseSimpleCaptureFactory()
-        : this(new PactlDeviceCatalog())
+        : this(new PulseDeviceCatalog())
     {
     }
 

@@ -119,7 +119,7 @@ fi
 - **Desktop** — x86-64 Linux with glibc 2.28 or newer, Xorg/X11, libX11, libxcb and fontconfig. Wayland sessions are unsupported. Without `DISPLAY` the application exits with an error. Only one instance can run per effective user in a Linux network namespace.
 - **Recording and live preview** — `setpriv` with `--pdeathsig` and `/bin/sh`.
 - **Monitor numbers and REGION borders** — libXext and SHAPE input support 1.1 or later. If indicators are unavailable and the app confirms they are gone, it warns you and keeps recording available when the other requirements are met. If removal is uncertain, it blocks starting a recording.
-- **Audio** — PulseAudio or PipeWire with PulseAudio compatibility, `libpulse-simple.so.0` and JSON-capable `pactl`.
+- **Audio** — PulseAudio or PipeWire with PulseAudio compatibility, `libpulse.so.0` for device discovery and `libpulse-simple.so.0` for capture. The recorder works without `pactl`. If device discovery fails, the window shows `ERROR: PulseAudio device discovery failed`. You can still record video with both audio selectors set to `NONE`.
 - **OPEN** — Install `xdg-open` for opening the recordings folder. File selection also needs a desktop file manager that supports `org.freedesktop.FileManager1.ShowItems` on the session bus.
 
 Recordings normally go to `~/Videos/MyScreenRecorder`. Settings are stored in `$XDG_CONFIG_HOME/MyScreenRecorder/settings.json` (usually `~/.config/MyScreenRecorder/settings.json`).

@@ -21,7 +21,7 @@ namespace MyScreenRecorder.Linux;
 public partial class MainWindow : Window
 {
     private readonly LinuxChildProcessLauncher? _launcher;
-    private readonly PactlDeviceCatalog? _devices;
+    private readonly PulseDeviceCatalog? _devices;
     private readonly AudioEngine? _audio;
     private readonly FfmpegLocator? _ffmpeg;
     private readonly RecordingSession? _recording;
@@ -62,7 +62,7 @@ public partial class MainWindow : Window
         _display = Environment.GetEnvironmentVariable(SessionCheck.DisplayVariable) ?? string.Empty;
         _screenCatalog = new AvaloniaScreenCatalog(Screens);
         _launcher = LinuxChildProcessLauncher.Create();
-        _devices = new PactlDeviceCatalog();
+        _devices = new PulseDeviceCatalog();
         var platform = new PlatformServices(
             new PulseSimpleCaptureFactory(_devices),
             _devices,
