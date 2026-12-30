@@ -176,45 +176,71 @@ public sealed partial class LinuxAppProcessTests : IDisposable
         Assert.SkipUnless(OnPath("pactl"), "needs pactl 16 or later on PATH with --format=json");
         Assert.SkipUnless((await RunXwininfoAsync("-root")).ExitCode == 0, "needs a reachable X server (DISPLAY)");
         var home = Directory.CreateTempSubdirectory("msr-app-ready-");
-        var config = Path.Combine(home.FullName, ".config");
-        Directory.CreateDirectory(config);
-        Directory.CreateDirectory(Path.Combine(home.FullName, "Videos"));
-        var start = CreateStartInfo(environment =>
-        {
-            Set(environment, "HOME", home.FullName);
-            Set(environment, "XDG_CONFIG_HOME", config);
-            Set(environment, "XDG_SESSION_TYPE", "x11");
-            Set(environment, "WAYLAND_DISPLAY", null);
-        });
-        using var process = Process.Start(start)!;
-        var stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-        var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         try
         {
-            var window = await WaitForOwnWindow(process.Id);
-            Assert.Equal(640, window.Width);
-            Assert.Equal(618, window.Height);
-            Assert.Equal(1, SpawnThreadCount(process.Id));
-            Assert.False(File.Exists(Path.Combine(config, "MyScreenRecorder", "settings.json")), "startup must not save settings");
-            var expectedSources = await DefaultCaptureSources();
-            var actualSources = await WaitForAppCaptureSources(process.Id, expectedSources.Count);
-            Assert.Equal(expectedSources, actualSources);
+            var config = Path.Combine(home.FullName, ".config");
+            var helpers = home.CreateSubdirectory("helpers");
+            var marker = Path.Combine(home.FullName, "pactl-called");
+            LinuxChildProcessLauncherTests.WriteExecutable(Path.Combine(helpers.FullName, "pactl"),
+                "#!/bin/sh\nprintf called > \"$MSR_PACTL_MARKER\"\nexit 97\n");
+            var trapPath = helpers.FullName + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+            var control = new ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+            control.ArgumentList.Add("-c");
+            control.ArgumentList.Add("pactl");
+            control.Environment["PATH"] = trapPath;
+            control.Environment["MSR_PACTL_MARKER"] = marker;
+            using (var probe = Process.Start(control)!)
+            {
+                await probe.WaitForExitAsync(TestContext.Current.CancellationToken);
+                Assert.Equal(97, probe.ExitCode);
+                Assert.True(File.Exists(marker));
+            }
+            File.Delete(marker);
+            Directory.CreateDirectory(config);
+            Directory.CreateDirectory(Path.Combine(home.FullName, "Videos"));
+            var start = CreateStartInfo(environment =>
+            {
+                Set(environment, "HOME", home.FullName);
+                Set(environment, "XDG_CONFIG_HOME", config);
+                Set(environment, "PATH", trapPath);
+                Set(environment, "MSR_PACTL_MARKER", marker);
+                Set(environment, "XDG_SESSION_TYPE", "x11");
+                Set(environment, "WAYLAND_DISPLAY", null);
+            });
+            using var process = Process.Start(start)!;
+            var stderr = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+            var stdout = process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
+            try
+            {
+                var window = await WaitForOwnWindow(process.Id);
+                Assert.Equal(640, window.Width);
+                Assert.Equal(618, window.Height);
+                Assert.Equal(1, SpawnThreadCount(process.Id));
+                Assert.False(File.Exists(Path.Combine(config, "MyScreenRecorder", "settings.json")), "startup must not save settings");
+                var expectedSources = await DefaultCaptureSources();
+                var actualSources = await WaitForAppCaptureSources(process.Id, expectedSources.Count);
+                Assert.Equal(expectedSources, actualSources);
 
-            var closed = await RunToolAsync("wmctrl", "-i", "-c", window.Id);
-            Assert.Equal(0, closed.ExitCode);
-            await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-            Assert.Equal(0, process.ExitCode);
-            Assert.Equal(string.Empty, await stdout);
-            Assert.Equal(string.Empty, await stderr);
-            await WaitForNoAppCaptureSources();
+                var closed = await RunToolAsync("wmctrl", "-i", "-c", window.Id);
+                Assert.Equal(0, closed.ExitCode);
+                await process.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+                Assert.Equal(0, process.ExitCode);
+                Assert.Equal(string.Empty, await stdout);
+                Assert.Equal(string.Empty, await stderr);
+                await WaitForNoAppCaptureSources();
+                Assert.False(File.Exists(marker), "the recorder invoked pactl");
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                    process.WaitForExit();
+                }
+            }
         }
         finally
         {
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: true);
-                process.WaitForExit();
-            }
             home.Delete(recursive: true);
         }
     }

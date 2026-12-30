@@ -9,8 +9,8 @@ public sealed class LinuxAudioStatusTests
     public void Catalog_error_is_verbatim_and_wins_over_capture_error()
     {
         Assert.Equal(
-            "ERROR: pactl not found (install pulseaudio-utils)",
-            LinuxAudioStatus.Text("ERROR: pactl not found (install pulseaudio-utils)", "Unknown PulseAudio device id: mic"));
+            "ERROR: PulseAudio device discovery failed",
+            LinuxAudioStatus.Text("ERROR: PulseAudio device discovery failed", "Unknown PulseAudio device id: mic"));
     }
 
     [Fact]

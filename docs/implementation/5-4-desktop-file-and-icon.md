@@ -1,6 +1,6 @@
 # Story 5.4: Desktop file and icon
 
-Status: review
+Status: done
 
 ## Story
 
@@ -231,7 +231,7 @@ The local QA evidence is in `5-4-agile-qa-2026-12-29` under the MyScreenRecorder
 6. README, CLAUDE and architecture §§5.13 and 8 updated.
 7. Windows smoke does not apply. Windows and Core are unchanged.
 8. Linux L1 passed via the reference X11 applications menu.
-9. No commit, push or release for 5-4.
+9. The user authorized commit `cbda297`, the branch push and [PR #19](https://github.com/TimmyGray/MyScreenRecorder/pull/19), then approved merging after review. The tree of merge commit `ed4721f` matches the reviewed head.
 
 ### File List
 
@@ -248,6 +248,7 @@ The local QA evidence is in `5-4-agile-qa-2026-12-29` under the MyScreenRecorder
 
 ## Change Log
 
+- 2026-12-30 — Closed 5-4 after [PR #19](https://github.com/TimmyGray/MyScreenRecorder/pull/19) merged into `main` as `ed4721f`. Review passed, including packaging checks with the default permissions and with `umask 077`.
 - 2026-12-29 — Closed QA-1 after the real installer and Cinnamon retest. Returned 5-4 to review.
 - 2026-12-29 — Reopened QA-1 on the working tree at `9ac85a2`. Cover the original desktop entry during setup and removal, then retest the packaged instructions and X11 menu launch.
 - 2026-12-29 — Agile QA confirmed L1 from Cinnamon and opened QA-1 for the case where setup and removal target the packaged desktop entry.
