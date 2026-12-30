@@ -1,6 +1,6 @@
 # Story 5.5: Libpulse introspection
 
-Status: review
+Status: done
 
 ## Story
 
@@ -224,7 +224,7 @@ The Debug build produced no warnings. Targeted, solution non-Integration and ful
 6. README, CLAUDE and the current Linux architecture describe the native catalog and test observer.
 7. Windows smoke does not apply to this Linux-only change.
 8. Linux L1, L2, L3 and L10 passed as described above.
-9. No commit, push or release for 5-5.
+9. The user authorized commit `49f4502`, the branch push and [PR #20](https://github.com/TimmyGray/MyScreenRecorder/pull/20), then approved merging after review. The tree of merge commit `8e82b84` matches the reviewed head.
 
 ### File List
 
@@ -249,6 +249,7 @@ The Debug build produced no warnings. Targeted, solution non-Integration and ful
 
 ## Change Log
 
+- 2026-12-30 — Closed 5-5 after [PR #20](https://github.com/TimmyGray/MyScreenRecorder/pull/20) merged into `main` as `8e82b84`. The Debug build, non-Integration suite and full Linux suite passed on `49f4502`.
 - 2026-12-30 — Agile QA passed AC1–AC5 and L1, L2, L3 and L10. The story remains in review.
 - 2026-12-30 — Implemented native discovery, verified device selection and failure paths, completed the review fixes and moved 5-5 to review.
 - 2026-12-30 — Started development on the approved baseline. Confirmed the Linux x64 field offsets against the matching Ubuntu 16.1 headers.

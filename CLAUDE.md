@@ -14,7 +14,8 @@ bash tests/build-linux.sh  # offline Linux packaging and failure checks
 ```
 
 ```powershell
-.\build.ps1                                   # downloads ffmpeg -> tools/ and font -> Assets/ (if missing), then publishes to dist\MyScreenRecorder.exe
+.\build.ps1                                   # verifies pinned ffmpeg and publishes dist\MyScreenRecorder.exe
+pwsh -NoProfile -File ./tests/build-windows.ps1  # offline Windows packaging checks
 dotnet build src\MyScreenRecorder -c Debug    # quick compile check
 dotnet build MyScreenRecorder.sln -c Debug    # all projects; also works on Linux (EnableWindowsTargeting)
 dotnet test --solution MyScreenRecorder.sln   # unit tests
