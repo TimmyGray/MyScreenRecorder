@@ -257,9 +257,10 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 - A left drag captures the pointer and draws a clear opening with a dashed white border. Convert the press and release positions to physical root pixels, normalize and clip to the starting monitor. Below 64 pixels on either axis the user can try again. Escape, right-click, unexpected capture loss or selector close cancels the group.
 - The selector closes its windows before publishing a result. On success the main window calls `RecorderController.SetRegion` once. Core supplies the even capture size, label, preview and recording target. A later selection replaces the region. Saved settings restore its monitor on the same layout. The region itself lasts for this session.
 
-### 5.10 ffmpeg delivery and locator (stories 1.2, 2.3, 4.1)
+### 5.10 ffmpeg delivery and locator (stories 1.2, 2.3, 4.1, 5.6)
 
 - **Trap:** after `FfmpegLocator` moves to Core, `Assembly.GetExecutingAssembly()` (`FfmpegLocator.cs:44`) would be the Core assembly, so the embedded Windows ffmpeg would no longer be found and Windows users would see `ERROR: ffmpeg not found`. The locator takes the resource assembly from `FfmpegLocatorOptions`.
+- On Windows, `build.ps1` verifies the pinned Gyan 9.1 ZIP and its exact executable member before installation. It verifies a reused `tools/ffmpeg.exe` against the executable pin and refuses invalid caches. See [Windows build](../../README.md#windows-build) for recovery and updates.
 - Linux: `build.sh` places the BtbN `ffmpeg` (and `ffprobe` for tests) in `tools/linux/`; the Linux app copies `tools/linux/ffmpeg` to its output/publish directory (`ExcludeFromSingleFile`), so `dotnet run` and the tarball both find it beside the executable.
 - BtbN builds link glibc dynamically (needs glibc ≥ 2.28) and dlopen system `libX11`/`libxcb*` lazily: a missing library fails only at first capture. Document the runtime dependencies in README.
 - Story 4-1 reuses the month-end BtbN archive selected in 2-2. On each build, `build.sh` downloads `ffmpeg-n9.0.2-39-g7adfbe40dc-linux64-gpl-9.0.tar.xz` from `autobuild-2026-10-31-12-59` and verifies SHA-256 `73e29a56974ae5a651133a04584c7483b21afe941e17dc91d79814a758b608d3` before extracting the tools and license.
@@ -290,8 +291,9 @@ Pure builders in Core (`MyScreenRecorder.Recording`):
 - When instance acquisition succeeds (§5.6), an unreachable `DISPLAY` retains the OQ3 diagnostic. `Program.Main` catches Avalonia's `XOpenDisplay failed` and writes `ERROR: Could not open DISPLAY '<value>'. MyScreenRecorder needs a reachable Xorg (X11) session.` to stderr, returning 1 with empty stdout. Unset/empty `DISPLAY` keeps the earlier `SessionCheck` exit.
 - Tests (extended in 3-2): the Linux test project references the app as a compile reference (the app grants `InternalsVisibleTo`) and unit-tests the catalog/gate/audio-status/opener/crash-text helpers plus `PreviewSpec` (8), `PreviewFrameReader` (3), `FfmpegPreview` (8) and the ninth gate case `CanPreview`. Integration adds P3/P4 in the partial `LinuxAppProcessPreviewTests` (source change/minimize/restore/normal close; app `SIGKILL` kills preview within 1 s; the XTest click/iconify cases need `libXtst.so.6`), all Integration classes stay nonparallel in `IntegrationCollection`.
 
-### 5.13 Build and release (stories 4.1, 4.2, 5.4)
+### 5.13 Build and release (stories 4.1, 4.2, 5.4, 5.6)
 
+- Story 5-6 — `build.ps1` publishes with a fresh private artifacts directory on each invocation so an older embedded resource is not reused. It removes its staging directory after the run.
 - Story 4-1 — `build.sh` installs the verified tools (§5.10), tries to download the font if missing and warns if the download fails. It runs the solution tests excluding Integration and publishes the self-contained, single-file `linux-x64` Release app in a private staging directory. It compares the published and installed ffmpeg with the verified one and installs the two executables in `dist/linux/`. The script replaces `dist/MyScreenRecorder-linux-x64.tar.gz` only after completing the new archive. The archive root contains `MyScreenRecorder` and `ffmpeg` (0755), plus `README.md` and `LICENSE-ffmpeg.txt` (0644).
 - Story 5-4 — The archive root also includes `io.github.timmygray.MyScreenRecorder.desktop` and `io.github.timmygray.MyScreenRecorder.png` (0644) from `packaging/linux/`. The optional [applications menu setup](../../README.md#applications-menu) writes a per-user entry with absolute paths to the extracted executable and icon. Repeat setup after moving the directory.
 - For a `v*` tag push, `.github/workflows/release.yml` builds `dist/MyScreenRecorder.exe` on `windows-latest` with `build.ps1` and `dist/MyScreenRecorder-linux-x64.tar.gz` on `ubuntu-latest` with `build.sh`. Deletion events skip the builds. Each job uploads its file under a platform name scoped to the run attempt and supplies its SHA-256 as a job output.
@@ -345,5 +347,4 @@ Probed on the dev machine (Mint 22.3, X11 Cinnamon/Muffin, PipeWire 1.0.5 + pipe
 - Wayland capture (future epic: xdg-desktop-portal ScreenCast + PipeWire).
 - Changing Windows UI behaviour beyond the shared controller adoption and the moves above.
 - The backlog includes AppImage/.deb packaging, a tray indicator, and .NET 11 `KillOnParentExit`.
-- Pinning/checksumming the Windows ffmpeg download in `build.ps1`: backlog.
 - ARM64 Linux.

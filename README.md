@@ -25,7 +25,13 @@ Requires the .NET 10 SDK. Run:
 .\build.ps1
 ```
 
-This downloads ffmpeg and the pixel font into `tools/` and `src/MyScreenRecorder/Assets/`, then publishes a single self-contained `dist\MyScreenRecorder.exe` (ffmpeg is embedded; no installer, no prerequisites).
+The script embeds [Gyan FFmpeg 9.1 Essentials](https://github.com/GyanD/codexffmpeg/releases/tag/9.1) in the self-contained `dist\MyScreenRecorder.exe`. Each publish uses fresh build intermediates.
+
+- On the first download, the script checks the ZIP's SHA-256 before extraction and verifies the exact `ffmpeg.exe` member before installing it in `tools/`.
+- The script reuses a matching `tools/ffmpeg.exe`. If it rejects the cache, move the file aside and rerun `.\build.ps1`. Use a real directory for `tools` and a regular file for `ffmpeg.exe`. Leave the build inputs unchanged until publishing finishes.
+- Even with ffmpeg cached, NuGet restore or a missing pixel font can require network access. The script tries to download the missing font into `src/MyScreenRecorder/Assets/` and warns if that download fails.
+
+To update ffmpeg, review the upstream release, asset and published digest. Verify the downloaded ZIP, inspect the exact member and calculate its digest. Update the version, URL, member, both pins, tests and these instructions together, then repeat the [package checks](docs/implementation/5-6-pin-windows-ffmpeg.md#required-windows-package-verification). Keep the expected hashes in the script so a build never takes them from the download.
 
 ## Controls
 
